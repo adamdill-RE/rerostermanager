@@ -205,6 +205,28 @@ enum Capability: string
     case SignInAs                = 'sign_in_as';
 
     /**
+     * Route RCF requests (Phase 14.9, spec-v2 §23) — Admin / Everywhere,
+     * its own row. An Admin fills in the Create RCF Requests grid and,
+     * instead of taking their own route (an Admin with no row is the top of
+     * the chain, so their requests are approved on submission), hands the
+     * requests to a named account in the approval flow — the Vice Chairman
+     * whose team it is, their Division Vice Chairman, or themselves where
+     * they are drawn in a chain — and the requests go up that account's
+     * chain from there exactly as if that account had asked.
+     *
+     * Its own row rather than a second reading of `manage_approval_flow`
+     * because drawing the table and choosing a starting point on it for
+     * one request are different powers, and because the owner may one day
+     * want an Executive Officer to hold this without being able to redraw
+     * the flow: widening it is one line in minimumLevel() and the
+     * transcribed row. Everywhere because the destination is an ACCOUNT, not
+     * a member, and what the request reaches is the flow's business; the
+     * members on the grid still come through `create_rcf_entries`' scoped
+     * picker, which an Admin's scope makes the whole committee.
+     */
+    case RouteRcfEntries         = 'route_rcf_entries';
+
+    /**
      * The floor. Levels include everything below them (spec 4.1), so the
      * check is always atLeast(), never equality.
      */
@@ -239,7 +261,8 @@ enum Capability: string
             self::LookUpMembers,
             self::UploadForms,
             self::ManageApprovalFlow,
-            self::SignInAs                => Level::Admin,
+            self::SignInAs,
+            self::RouteRcfEntries         => Level::Admin,
         };
     }
 
@@ -272,7 +295,8 @@ enum Capability: string
             self::ApproveRcfEntries,
             self::GenerateConsolidatedRcf,
             self::ManageApprovalFlow,
-            self::SignInAs                => Scope::Everywhere,
+            self::SignInAs,
+            self::RouteRcfEntries         => Scope::Everywhere,
         };
     }
 }

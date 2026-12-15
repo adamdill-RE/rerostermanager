@@ -2898,3 +2898,171 @@ Status, after the list and its paging:
 | V2-42 | Should a **removal** pending on an RCF mark the member's roster row too — "leaving, RCF in"? | Not yet. The request was additions; a removal's member is still on the roster and still chased until the import drops them. The same reads would answer it. |
 | V2-43 | Should the email log carry its own capability, so a non-Admin could read it? | Not until somebody asks. It sits on `view_audit_log` so that one row governs both records; its own row is one line if that changes. |
 | V2-44 | Should ghosts appear on a **division** view for a Division Chairman? | Not now: "viewing a roster for a team" was the request, and a division's forty teams' pending additions is Track RCFs' table (§14.5), which already lists them. |
+
+
+---
+
+## 23. Routed by an Admin: a request started on somebody else's chain
+
+Phase 14.9. One request from the owner: *"allow Admin users (and admin
+users only) to create an RCF and route it to someone on an approval flow.
+Once there it would trigger that person to approve the RCF and then carry on
+with their upstream routing. Ideally this interface would show them
+approvers in the approval flow for the team they selected when creating the
+RCF flow. If the admin is a member of an approval flow they would need the
+ability to select themselves."*
+
+### 23.1 What it is, and what it is not
+
+An Admin already creates RCF requests: `create_rcf_entries` is Senior
+Officer and above, and an Admin with no row on Create Approval Flow is the
+top of the chain (§15.3), so everything they submit is approved the moment
+they submit it. That is right for an Admin acting as the final word, and
+wrong for the case the owner named: an Admin filling in a request **on
+behalf of a team** — a resignation a Captain emailed, an addition a Vice
+Chairman asked for by phone — that the team's own chain should still see
+and sign off. Today that means signing in as the Vice Chairman (§16) and
+typing it as them, which puts the Vice Chairman's name on a request they
+did not make.
+
+So the Admin's grid gains a second way out. **Route to**: a choice, under
+Submit, of an account in the approval flow. The rows are written exactly as
+a submission writes them — one request each, resolved by `RcfPage` like a
+line of a form, the sub-committee on every one — but **pending with the
+chosen account** instead of approved on the Admin's own route. From there
+the request is an ordinary one: that account approves or returns it on
+Approve RCF Requests, an approval sends it to *their* approver, and so on up
+to the top, where it is generated onto a consolidated form like any other.
+Nothing after the first step knows the difference, on purpose.
+
+It is **not** a new screen, a new route or a change to anybody else's
+screen. The control is drawn only for a holder of the new capability; left
+blank it does nothing, and the Admin's own route is exactly what it was.
+It is not a way to approve as somebody else — the account routed to still
+presses the button — and it is not a way round the flow: only an account
+**in** a flow can be chosen, and what happens after their approval is the
+flow's, not the Admin's.
+
+### 23.2 The capability
+
+| Capability | Minimum level | Scope |
+| --- | --- | --- |
+| `route_rcf_entries` | Admin | Everywhere |
+
+**Its own row**, rather than a second reading of `manage_approval_flow`:
+drawing who approves whom and choosing where one request starts are
+different powers, and the owner may one day want a Division Chairman to
+hold this without being able to redraw the table. Widening it is one line
+in `minimumLevel()` and the transcribed row in `tests/access_test.php`, and
+nothing else moves. **Admin today** because the request said so.
+
+**Everywhere** because the destination is an account, not a member, and
+what the request reaches after that is the flow's business (the shape
+`approve_rcf_entries` has, §15.2). The members on the grid still come
+through `create_rcf_entries`' scoped picker, which an Admin's scope makes
+the whole committee.
+
+The route guard on `/rcf-entries` is unchanged — `create_rcf_entries` —
+and this capability is asked twice: when the control is drawn
+(`RcfEntries::destinations()` is null for anyone who may not route, so the
+view draws nothing) and at the write (`RcfEntries::route()` refuses in
+words), so a `route_to` posted by anybody else is simply their own
+submission.
+
+### 23.3 Who may be chosen, and what happens then
+
+**In the flow** means drawn — an approver set, or the top of the chain — or
+named as somebody's approver (`ApprovalFlow::inFlow()`). An account with
+nothing drawn that approves nobody is on no chain: a request handed to it
+would be approved once and go nowhere, which is what the Admin's own route
+already does, so it is not offered and `route()` refuses it by name with a
+sentence pointing at Create Approval Flow. An inactive account, or one that
+does not exist, is refused the same way. A Captain is never listed: the
+flow is Senior Officer and above (§15.3).
+
+**The groups** (`ApprovalFlow::destinations()`), drawn as three option
+groups once a sub-committee is loaded:
+
+1. **Yourself** — the Admin, only when they are in a flow. A request routed
+   to oneself waits on one's own approval and then goes up one's own
+   chain, which is how an Admin who is also a Vice Chairman asks as a Vice
+   Chairman. An Admin on no chain is not offered to themselves: that would
+   be their own route with an extra tap.
+2. **On the chain for *sub-committee*** — the accounts a request *from* that
+   sub-committee would pass through: every account in the flow the roster
+   places on that team (their own team, or a team set on Designate Users
+   that holds it) or in that division, nearest level first and then by
+   name, followed by everybody on their chains in the order first met. So
+   for a team the list reads *the Vice Chairman → her Division Vice
+   Chairman → the Division Chairman*, and each option says where it goes
+   from there: *Erin Delta — Vice Chairman → Bob Approver → Carl Chair*. A
+   team nobody in the flow is placed on falls back to its division's
+   accounts; the hint says when the list is the whole flow.
+3. **Elsewhere in the flow** — everybody else, by name.
+
+Placement here is the roster's own and the team sets', read for grouping
+only: it decides what is offered first, never what is allowed. `team.area`
+is not read (CLAUDE.md), and the access matrix is untouched.
+
+**What is written** is what `submit()` writes, through the one shared
+`create()`: `rcf_entry` rows `pending` with `current_approver_id` the chosen
+account and `requested_by` the Admin; a first step `submitted` by the
+Admin, whose note says *Routed to Erin Delta*; one audit row per request
+under its own verb, **`route_rcf_entry`**, naming the account (`routed_to`,
+`routed_to_name`) beside everything `submit_rcf_entry` records; and, after
+the commit, the approver's notice (§20.2) with a third wording — *Ada
+Admin routed them to you* — through the same interlocks and the same log.
+No migration: the tables, the step actions and the states are Phase 14's.
+
+**The Admin stays the requester.** The request is on their list with
+*Asked by Ada Admin — routed to Erin Delta* as its trail, they may withdraw
+it while it is pending, and Approve RCF Requests says *by Ada Admin · routed
+to Erin Delta by an Admin* beside it, so the Vice Chairman knows whose hand
+it was. One consequence follows from §15.3's walk: the chain is walked at
+each approval with the accounts the request has already passed through,
+and **the requester counts as passed through**. A request the Admin routes
+to an account whose chain leads back to the Admin therefore ends with the
+account *before* the Admin — they are the final approver and generate it,
+and the Admin, who generates every approved request anyway, sees it as
+ready too. The person who asked has already said yes; nobody approves
+their own request. Routing to oneself is the exception that proves it: the
+Admin's approval there is the first hand, and the walk goes on up from
+them.
+
+### 23.4 The screen
+
+Create RCF Requests, for a holder of the capability only:
+
+- The *Where your requests go* card gains a sentence saying that requests
+  can also be routed, and where to choose.
+- The Submit card gains **Route to**, a `<select>` whose blank first option
+  spells the Admin's own route in words — *approved on submission; you are
+  at the top of the chain*, or *your approver, X*, or *not set, so these
+  would be refused: choose somebody below* — so a screen that never knew
+  about the control behaves as it always did. The three groups follow.
+  The choice rides along on Load and Add rows, like every other cell.
+- An Admin whose own row is *not set* still sees the grid, because they
+  can route; a blank choice is refused by `submit()` with §15.3's sentence.
+- The flash says *Routed to Erin Delta: they approve first, and the
+  requests go up their chain from there*, then what the email did.
+
+Nobody below Admin sees any of it, and a test renders a Vice Chairman's
+screen to prove it. The page with the control stays inside spec-v1 §10's
+budget: the whole flow is a few dozen options.
+
+### 23.5 What it never does
+
+- Approve anything. The account chosen presses the button, or returns it.
+- Widen who may be chosen past the flow, or let a request skip a hand: what
+  follows the first approval is `ApprovalFlow::nextAfter()`, unchanged.
+- Write the roster, or delete a row. `route()` is `create()`, which is
+  `submit()`'s write; the no-DELETE and never-writes-member tests read it.
+- Change a Vice Chairman's screen, route, list or email by one byte.
+
+### 23.6 Open items raised
+
+| # | Question | Assumption today |
+| --- | --- | --- |
+| V2-45 | Should a request routed to an account whose chain leads back to the Admin **come back to the Admin** to approve, rather than ending with the account before them? | No: the Admin asked, and §15.3's walk already says an account that has handled a request does not see it again. If the Admin wants to be the last hand, they route to themselves where they are drawn, or generate it as an Admin. |
+| V2-46 | Should the **account routed to** be able to see that it was routed on their own *Your requests* list, or be the requester instead of the Admin? | The Admin is the requester: it was their hand, and a request under somebody else's name that they did not make is the thing §23.1 set out to avoid. The approvals screen names the Admin and says *routed*. |
+| V2-47 | Should **Executive Officers** hold `route_rcf_entries`? | Not until asked; it is its own row so that it can be. |

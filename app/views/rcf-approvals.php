@@ -75,7 +75,11 @@ $member = static function (array $entry) use ($app): string {
                     <td class="pick" data-label="Ticked"><input type="checkbox" name="ids[]" value="<?= $id ?>" checked
                         aria-label="Entry for <?= e((string) $entry['member_name']) ?>"></td>
                     <td data-label="Asked"><?= View::time($app, (string) $entry['requested_at']) ?>
-                        <span class="why">by <?= e((string) $entry['requester_name']) ?></span></td>
+                        <span class="why">by <?= e((string) $entry['requester_name']) ?></span><?php
+                        /* An Admin started it on this chain (Phase 14.9): the
+                           first step's note says so, and the approver reads it. */
+                        if (trim((string) ($entry['steps'][0]['note'] ?? '')) !== '') { ?>
+                        <span class="why"><?= e(lcfirst(trim((string) $entry['steps'][0]['note']))) ?> by an Admin</span><?php } ?></td>
                     <td data-label="Sub-committee"><?= e((string) $entry['subcommittee']) ?></td>
                     <td data-label="Member"><?= $member($entry) ?><?php
                         if ($entry['rookie']) { ?> <span class="why">rookie</span><?php }

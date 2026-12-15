@@ -1838,6 +1838,344 @@ test('a row naming no team is held for a second look with what the roster says, 
     af_reset_entries();
 });
 
+// ---------------------------------------------------------------------------
+// Routed by an Admin (Phase 14.9, spec-v2 §23): the Admin's grid, started on
+// somebody else's chain
+// ---------------------------------------------------------------------------
+
+test('route_rcf_entries is Admin / Everywhere, its own row, and the screen is still the one route', function (): void {
+    assertSame('route_rcf_entries', Capability::RouteRcfEntries->value);
+    assertSame(Level::Admin, Capability::RouteRcfEntries->minimumLevel());
+    assertSame(Scope::Everywhere, Capability::RouteRcfEntries->scope());
+
+    // No new route: the control sits on Create RCF Requests, which is still
+    // guarded by create_rcf_entries, and the capability is asked at the
+    // write (RcfEntries::route()) and when the control is drawn.
+    assertSame(Capability::CreateRcfEntries->value, Routes::guard('rcf-entries'));
+    assertSame(null, Routes::guard('rcf-route'));
+
+    $user = static fn (Level $l): User => new User(1, 1, 'AF000000', $l, null, null, false, 'T');
+    assertSame(false, Access::mayUse($user(Level::ExecutiveOfficer), Capability::RouteRcfEntries), 'a Division Chairman may not, today');
+    assertSame(false, Access::mayUse($user(Level::SeniorOfficer), Capability::RouteRcfEntries));
+    assertSame(true, Access::mayUse($user(Level::Admin), Capability::RouteRcfEntries));
+    assertSame(true, Access::allows($user(Level::Admin), Capability::RouteRcfEntries), 'Everywhere: the destination is an account, not a member');
+
+    // Its own audit verb, with a label.
+    assertSame('route_rcf_entry', Action::RouteRcfEntry->value);
+    assertSame('RCF request routed by an Admin', Action::RouteRcfEntry->label());
+
+    // The view draws the control behind destinations(), which is null for
+    // everybody below Admin; the front controller dispatches on route_to
+    // only behind the capability, and route() asks it again.
+    $view = af_source('app/views/rcf-entries.php');
+    assertSame(1, substr_count($view, 'name="route_to"'), 'one select');
+    assertTrue(str_contains($view, '$mayRoute     = $destinations !== null;'));
+    $index = af_source('public/index.php');
+    assertTrue(str_contains($index, "Rerm\\Auth\\Access::mayUse(\$user, Rerm\\Auth\\Capability::RouteRcfEntries)"), 'the dispatch asks the capability');
+    assertTrue(str_contains($index, "->route(\$user, (int) \$year['id'], \$form, \$routeTo)"), 'and routes');
+    assertTrue(str_contains(af_source('app/src/Forms/RcfEntries.php'), 'Access::mayUse($admin, Capability::RouteRcfEntries)'), 'route() asks it again');
+});
+
+test('the destinations are the chain for the chosen sub-committee first, the Admin where drawn, then the rest of the flow', function (): void {
+    $f    = af_fixture();
+    $flow = af_flow();
+    $adm  = af_user('adm');
+
+    // Who is in a flow: drawn, or routed to. The Captain is not even listed;
+    // the Admin has no row and approves nobody.
+    assertSame(true, $flow->inFlow($f['users']['vc']));
+    assertSame(true, $flow->inFlow($f['users']['dc']), 'the top is drawn');
+    assertSame(false, $flow->inFlow($f['users']['cap']));
+    assertSame(false, $flow->inFlow($f['users']['adm']), 'an Admin with no row is on no chain');
+
+    $names = static fn (array $accounts): array => array_map(static fn (array $a): string => (string) $a['name'], $accounts);
+
+    // Team B: the Vice Chairman on it, then everybody her chain passes
+    // through, in order. Nobody is elsewhere; the Admin is not offered.
+    $d = $flow->destinations($adm, $f['teams']['b'], null);
+    assertSame(null, $d['me']);
+    assertSame(['Erin Delta', 'Bob Approver', 'Carl Chair'], $names($d['on_chain']));
+    assertSame(['Bob Approver', 'Carl Chair'], $d['on_chain'][0]['then'], 'where it goes from her');
+    assertSame([], $d['on_chain'][2]['then'], 'the top');
+    assertSame([], $names($d['elsewhere']));
+
+    // Team A: the two placed on it, nearest level first; the Vice Chairman
+    // of Team B is elsewhere.
+    $d = $flow->destinations($adm, $f['teams']['a'], null);
+    assertSame(['Bob Approver', 'Carl Chair'], $names($d['on_chain']));
+    assertSame(['Erin Delta'], $names($d['elsewhere']));
+
+    // The division: everybody placed in it, Senior Officers by name first.
+    $d = $flow->destinations($adm, null, $f['division']);
+    assertSame(['Bob Approver', 'Erin Delta', 'Carl Chair'], $names($d['on_chain']));
+
+    // A team set places a Vice Chairman on a team the roster does not:
+    // widen Erin to Team A and she is on its chain too.
+    af_pdo()->prepare('INSERT INTO app_user_team (app_user_id, team_id, granted_by) VALUES (:u, :t, :by)')
+        ->execute([':u' => $f['users']['vc'], ':t' => $f['teams']['a'], ':by' => $f['users']['adm']]);
+    $d = $flow->destinations($adm, $f['teams']['a'], null);
+    assertSame(['Bob Approver', 'Erin Delta', 'Carl Chair'], $names($d['on_chain']), 'the team set counts as placement');
+    af_pdo()->prepare('DELETE FROM app_user_team WHERE app_user_id = :u')->execute([':u' => $f['users']['vc']]);
+
+    // Nothing chosen yet: nobody is on a chain, so the whole flow is
+    // elsewhere — by name, as the flow screen lists it.
+    $d = $flow->destinations($adm, null, null);
+    assertSame([], $d['on_chain']);
+    assertSame(['Bob Approver', 'Carl Chair', 'Erin Delta'], $names($d['elsewhere']));
+
+    // Draw the Admin in — approved by the Division Chairman — and they may
+    // choose themselves, with where it goes from them; they are never
+    // listed twice.
+    $flow->save($adm, ['approver' => [(string) $f['users']['adm'] => (string) $f['users']['dc']]]);
+    assertSame(true, $flow->inFlow($f['users']['adm']));
+    $d = $flow->destinations($adm, $f['teams']['b'], null);
+    assertSame('Ada Admin', $d['me']['name']);
+    assertSame(['Carl Chair'], $d['me']['then']);
+    assertSame(['Erin Delta', 'Bob Approver', 'Carl Chair'], $names($d['on_chain']));
+    assertSame([], $names($d['elsewhere']), 'the Admin is under Yourself, not Elsewhere');
+
+    // RcfEntries::destinations() is the same answer behind the capability:
+    // null for a Vice Chairman, so the view draws nothing for her.
+    $entries = af_entries();
+    assertSame(null, $entries->destinations(af_user('vc'), ['team_id' => $f['teams']['b'], 'division_id' => null]));
+    assertSame(['Erin Delta', 'Bob Approver', 'Carl Chair'], $names($entries->destinations($adm, ['team_id' => $f['teams']['b'], 'division_id' => null])['on_chain']));
+
+    // Back to no row: the Admin is the top of the chain again, as every
+    // earlier test assumes.
+    af_pdo()->prepare('DELETE FROM rcf_approver WHERE app_user_id = :u')->execute([':u' => $f['users']['adm']]);
+    assertSame('top', $flow->routeFor($adm)['state']);
+});
+
+/** The Admin's grid for Team B: a title change for m3 and an addition. */
+function af_adm_form(): array
+{
+    $f = af_fixture();
+
+    return (new RcfPage(af_pdo()))->formFromInput(af_user('adm'), [
+        'subcommittee' => 't:' . $f['teams']['b'],
+        'row'          => [
+            0 => ['type' => 'T', 'member_number' => $f['members']['m3']['number'], 'new_title' => 'Captain'],
+            1 => ['type' => 'A', 'member_name' => 'Routed Newcomer', 'new_title' => 'Committee Member', 'rookie' => '1'],
+        ],
+    ]);
+}
+
+test('an Admin routes requests to a named account in the flow, and they go up that account\'s chain as if they had asked', function (): void {
+    $f = af_fixture();
+    af_reset_entries();
+    $entries = af_entries();
+    $adm     = af_user('adm');
+
+    // Four refusals, in words, writing nothing.
+    assertTrue(str_contains((string) $entries->route(af_user('vc'), $f['year'], af_vc_form(), $f['users']['dvc'])['refused'], 'Only an Admin'));
+    assertTrue(str_contains((string) $entries->route($adm, $f['year'], af_adm_form(), 0)['refused'], 'Choose who'));
+    assertTrue(str_contains((string) $entries->route($adm, $f['year'], af_adm_form(), $f['users']['cap'])['refused'], 'not in the approval flow'));
+    assertTrue(str_contains((string) $entries->route($adm, $f['year'], af_adm_form(), 999999999)['refused'], 'no longer exists'));
+    assertTrue(str_contains((string) $entries->route($adm, $f['year'], af_adm_form(), $f['users']['adm'])['refused'], 'not in the approval flow'),
+        'the Admin may not name themselves while they are on no chain');
+    assertTrue(str_contains((string) $entries->route($adm, $f['year'], af_vc_form([]), $f['users']['vc'])['refused'], 'Nothing is filled in'));
+    assertSame([], $entries->mine($adm), 'nothing was written');
+    // The Admin's own route is unchanged by any of it: the top of the chain.
+    assertSame('top', $entries->routeFor($adm)['state']);
+
+    // Routed to the Vice Chairman of Team B: two rows, two requests, PENDING
+    // with her — not approved on submission, which the Admin's own route
+    // would have done.
+    $result = $entries->route($adm, $f['year'], af_adm_form(), $f['users']['vc']);
+    assertSame(null, $result['refused']);
+    assertSame('routed', $result['state']);
+    assertSame('Erin Delta', $result['approver']['name']);
+    assertSame(2, count($result['created']));
+
+    $mine = $entries->mine($adm);
+    assertSame(2, count($mine));
+    [$add, $title] = $mine;
+    assertSame('pending', $title['status']);
+    assertSame($f['users']['vc'], $title['current_approver_id']);
+    assertSame($f['users']['adm'], $title['requested_by'], 'the Admin stays the requester');
+    assertSame('Waiting on Erin Delta', $title['where']);
+    assertSame('Echo <b>, Frank', $title['member_name'], 'resolved like any line');
+    assertSame('Routed Newcomer', $add['member_name']);
+    assertSame('AF Bus Ops Team B', $add['new_subcommittee'], 'an addition on a team heading joins that team (§21.2)');
+    assertSame(1, count($title['steps']));
+    assertSame('submitted', $title['steps'][0]['action']);
+    assertSame('Routed to Erin Delta', $title['steps'][0]['note'], 'the first step says where it started');
+    // The roster's name for the Admin, as every step is named (stepsFor()).
+    assertSame(['Asked by Ada Admin — routed to Erin Delta'], $title['trail']);
+
+    assertSame(['mine' => 2, 'waiting' => 0, 'ready' => 0], $entries->counts($adm));
+    assertSame(['mine' => 0, 'waiting' => 2, 'ready' => 0], $entries->counts(af_user('vc')), 'waiting on her');
+
+    // Its own verb, naming the account.
+    $audit = af_audit('adm', Action::RouteRcfEntry);
+    assertSame(2, count($audit));
+    $after = json_decode((string) $audit[0]['after_json'], true);
+    assertSame('pending', $after['status']);
+    assertSame($f['users']['vc'], $after['waiting_on']);
+    assertSame($f['users']['vc'], $after['routed_to']);
+    assertSame('Erin Delta', $after['routed_to_name']);
+
+    // From here it is an ordinary request: up her chain, vc → dvc → dc.
+    $ids = array_map(static fn (array $e): int => (int) $e['id'], $mine);
+    assertSame(['advanced' => 2, 'approved' => 0, 'notices' => []], $entries->approve(af_user('vc'), $ids));
+    assertSame($f['users']['dvc'], $entries->mine($adm)[0]['current_approver_id']);
+    assertSame(['advanced' => 2, 'approved' => 0, 'notices' => []], $entries->approve(af_user('dvc'), $ids));
+    assertSame(['advanced' => 0, 'approved' => 2, 'notices' => []], $entries->approve(af_user('dc'), $ids));
+    $done = $entries->mine($adm)[0];
+    assertSame('approved', $done['status']);
+    assertSame($f['users']['dc'], $done['final_approver_id']);
+    assertSame(['Asked by Ada Admin — routed to Erin Delta', 'Approved by Erin Delta', 'Approved by Bob Approver', 'Approved by Carl Chair'], $done['trail']);
+    assertSame(2, count($entries->readyFor(af_user('dc'))));
+
+    // The Admin may still withdraw a routed request while it is pending:
+    // it is theirs.
+    $again = $entries->route($adm, $f['year'], af_adm_form(), $f['users']['dvc']);
+    assertSame(2, count($again['created']));
+    assertTrue($entries->withdraw($adm, $again['created'][0]));
+    $byId = [];
+    foreach ($entries->mine($adm) as $entry) {
+        $byId[(int) $entry['id']] = (string) $entry['status'];
+    }
+    assertSame('withdrawn', $byId[$again['created'][0]]);
+    assertSame('pending', $byId[$again['created'][1]], 'the other still waits on the Division Vice Chairman');
+
+    // The approver's screen says who started it, and that an Admin routed it.
+    $html = af_render('rcf-approvals', 'Approve RCF Requests', [
+        'user' => af_user('dvc'), 'waiting' => $entries->waitingFor(af_user('dvc')), 'decided' => [],
+        'counts' => ['mine' => 0, 'waiting' => 1, 'ready' => 0],
+    ]);
+    assertTrue(str_contains($html, 'by Ada Admin</span>'), 'asked by the Admin');
+    assertTrue(str_contains($html, 'routed to Bob Approver by an Admin'), 'and routed');
+    assertTrue(str_contains($html, 'then to Carl Chair'), 'with where it goes next');
+
+    af_reset_entries();
+});
+
+test('an Admin in a flow may route to themselves, and a chain that would come back to the Admin ends before them', function (): void {
+    $f = af_fixture();
+    af_reset_entries();
+    $entries = af_entries();
+    $flow    = af_flow();
+    $adm     = af_user('adm');
+
+    // Drawn in: the Admin is approved by the Division Chairman.
+    $flow->save($adm, ['approver' => [(string) $f['users']['adm'] => (string) $f['users']['dc']]]);
+
+    // Routed to themselves: pending with the Admin, who approves it on
+    // Approve RCF Requests, and it goes on up THEIR chain — which is how an
+    // Admin who is also a Vice Chairman asks as one.
+    $result = $entries->route($adm, $f['year'], af_adm_form(), $f['users']['adm']);
+    assertSame(null, $result['refused']);
+    assertSame('routed', $result['state']);
+    $ids = $result['created'];
+    assertSame($f['users']['adm'], $entries->mine($adm)[0]['current_approver_id']);
+    assertSame(['mine' => 2, 'waiting' => 2, 'ready' => 0], $entries->counts($adm), 'waiting on themselves');
+    assertSame(['advanced' => 2, 'approved' => 0, 'notices' => []], $entries->approve($adm, $ids));
+    assertSame($f['users']['dc'], $entries->mine($adm)[0]['current_approver_id'], 'then up the Admin\'s own chain');
+    assertSame(['advanced' => 0, 'approved' => 2, 'notices' => []], $entries->approve(af_user('dc'), $ids));
+    assertSame('approved', $entries->mine($adm)[0]['status']);
+
+    // Now the Vice Chairman routes to the Admin (vc → adm → dc). A request
+    // the Admin routes to her comes back towards the Admin — and ends with
+    // her instead, by ApprovalFlow::nextAfter()'s rule: the requester has
+    // already said yes. She is the final approver and generates; an Admin
+    // generates every approved request anyway.
+    $flow->save($adm, ['approver' => [(string) $f['users']['vc'] => (string) $f['users']['adm']]]);
+    $result = $entries->route($adm, $f['year'], af_adm_form(), $f['users']['vc']);
+    $ids    = $result['created'];
+    assertSame(['advanced' => 0, 'approved' => 2, 'notices' => []], $entries->approve(af_user('vc'), $ids), 'the chain ends with her');
+    $done = $entries->mine($adm)[0];
+    assertSame('approved', $done['status']);
+    assertSame($f['users']['vc'], $done['final_approver_id']);
+    assertSame(2, count($entries->readyFor(af_user('vc'))));
+    assertSame(4, count($entries->readyFor($adm)), 'and the Admin may generate all four');
+
+    // Restore the chain every other test draws: vc → dvc, and the Admin
+    // with no row.
+    $flow->save($adm, ['approver' => [(string) $f['users']['vc'] => (string) $f['users']['dvc']]]);
+    af_pdo()->prepare('DELETE FROM rcf_approver WHERE app_user_id = :u')->execute([':u' => $f['users']['adm']]);
+    assertSame('top', $flow->routeFor($adm)['state']);
+    af_reset_entries();
+});
+
+test('the account routed to is emailed, told who routed, and the Admin\'s screen draws the control while a Vice Chairman\'s does not', function (): void {
+    $f = af_fixture();
+    af_reset_entries();
+    $adm  = af_user('adm');
+    $wire = [];
+    $entries = new RcfEntries(af_pdo(), af_flow(), af_app()->displayTimezone(), af_notice($wire));
+
+    $result = $entries->route($adm, $f['year'], af_adm_form(), $f['users']['vc']);
+    assertSame(['outcome' => ApprovalNotice::SENT, 'name' => 'Erin Delta', 'count' => 2], $result['notice']);
+    assertSame(1, count($wire), 'one message however many rows');
+    [$to, $subject, $body] = $wire[0];
+    assertSame('erin@example.com', $to);
+    assertTrue(str_contains($body, 'adm routed them to you.'), 'how they reached her');
+    foreach (['Frank', 'Echo', 'Routed Newcomer', 'Captain', $f['members']['m3']['number'], 'AF Bus Ops'] as $leak) {
+        assertSame(0, substr_count($body . $subject, $leak), "the email must not carry '{$leak}'");
+    }
+    assertSame('2 RCF requests routed by adm', ApprovalNotice::reason(2, 'adm', ApprovalNotice::ROUTED));
+
+    // The screen, as the Admin: the select, grouped around Team B, the
+    // whole flow in it and the blank choice spelling the Admin's own route.
+    $page = (new RcfPage(af_pdo()))->page($adm, ['subcommittee' => 't:' . $f['teams']['b']]);
+    $html = af_render('rcf-entries', 'Create RCF Requests', [
+        'user'         => $adm,
+        'rcf'          => $page,
+        'mine'         => $entries->mine($adm),
+        'counts'       => $entries->counts($adm),
+        'route'        => $entries->routeFor($adm),
+        'destinations' => $entries->destinations($adm, $page['subcommittee']),
+        'route_to'     => (string) $f['users']['vc'],
+    ]);
+    assertSame(1, substr_count($html, '<select id="route_to" name="route_to">'));
+    assertTrue(str_contains($html, 'Your own route &mdash; approved on submission; you are at the top of the chain') || str_contains($html, 'Your own route — approved on submission; you are at the top of the chain'), 'blank is the old behaviour');
+    assertTrue(str_contains($html, '<optgroup label="On the chain for AF Logistics Division - AF Bus Ops Team B">'));
+    assertTrue(str_contains($html, 'Erin Delta — Vice Chairman → Bob Approver → Carl Chair</option>'), 'where it goes from her');
+    assertTrue(str_contains($html, 'Carl Chair — Division Chairman — top of the chain</option>'));
+    assertTrue(str_contains($html, 'value="' . $f['users']['vc'] . '" selected>'), 'the choice survives a reload');
+    assertSame(0, substr_count($html, '<optgroup label="Yourself">'), 'not in a flow, so not offered to themselves');
+    // Inside the select itself (the grid's officer datalist names every
+    // officer, for the sponsor cell): a Captain is in no flow.
+    $select = substr($html, (int) strpos($html, '<select id="route_to"'));
+    $select = substr($select, 0, (int) strpos($select, '</select>'));
+    assertSame(0, substr_count($select, 'Alexis Captain'), 'a Captain is in no flow');
+    assertSame(3, substr_count($select, '<option value="' . $f['users']['vc'] . '"') + substr_count($select, '<option value="' . $f['users']['dvc'] . '"') + substr_count($select, '<option value="' . $f['users']['dc'] . '"'), 'the three in the flow, once each');
+    assertTrue(str_contains($html, 'you can also <strong>route</strong>'), 'said at the top');
+    assertTrue(str_contains($html, 'Asked by Ada Admin — routed to Erin Delta'), 'the trail on the Admin\'s own list');
+    assertSame(0, substr_count($html, '<script'));
+    assertTrue(strlen($html) < 100 * 1024, 'Create RCF Requests with the control is ' . strlen($html) . ' bytes');
+
+    // Drawn in, the Admin is offered under Yourself, once.
+    af_flow()->save($adm, ['approver' => [(string) $f['users']['adm'] => (string) $f['users']['dc']]]);
+    $html = af_render('rcf-entries', 'Create RCF Requests', [
+        'user' => $adm, 'rcf' => $page, 'mine' => [], 'counts' => ['mine' => 0, 'waiting' => 0, 'ready' => 0],
+        'route' => $entries->routeFor($adm), 'destinations' => $entries->destinations($adm, $page['subcommittee']), 'route_to' => '',
+    ]);
+    assertTrue(str_contains($html, '<optgroup label="Yourself"><option value="' . $f['users']['adm'] . '">Yourself: Ada Admin — Committee Member → Carl Chair</option></optgroup>'));
+    $select = substr($html, (int) strpos($html, '<select id="route_to"'));
+    $select = substr($select, 0, (int) strpos($select, '</select>'));
+    assertSame(1, substr_count($select, 'Ada Admin'), 'once in the select: under Yourself, not Elsewhere');
+    af_pdo()->prepare('DELETE FROM rcf_approver WHERE app_user_id = :u')->execute([':u' => $f['users']['adm']]);
+
+    // A Vice Chairman's screen has no such control, and nothing about routing.
+    $vc   = af_user('vc');
+    $html = af_render('rcf-entries', 'Create RCF Requests', [
+        'user'         => $vc,
+        'rcf'          => (new RcfPage(af_pdo()))->page($vc, ['subcommittee' => 't:' . $f['teams']['b']]),
+        'mine'         => [],
+        'counts'       => ['mine' => 0, 'waiting' => 0, 'ready' => 0],
+        'route'        => $entries->routeFor($vc),
+        'destinations' => $entries->destinations($vc, $page['subcommittee']),
+        'route_to'     => (string) $f['users']['dc'],
+    ]);
+    assertSame(0, substr_count($html, 'route_to'));
+    assertSame(0, substr_count($html, 'Route to'));
+    assertTrue(str_contains($html, 'value="submit"'), 'and she submits as before');
+
+    af_reset_entries();
+});
+
 test('rcf entries fixtures are cleaned up', function (): void {
     $pdo = af_pdo();
     af_fixture();

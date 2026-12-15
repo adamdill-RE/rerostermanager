@@ -122,6 +122,14 @@ test('the capability matrix matches spec 4.5, transcribed independently', functi
         // is the one whose holder's level Auth re-reads on EVERY request
         // before honouring it. Transcribed from the spec-v2 §16.2 table.
         'sign_in_as'                => ['admin', Scope::Everywhere],
+        // spec-v2 §23.2. Admin / Everywhere, its own row: an Admin hands
+        // the requests on their grid to a named account in the approval
+        // flow instead of taking their own route. Everywhere because the
+        // destination is an account and the flow decides what it reaches;
+        // its own row because choosing a starting point on the table and
+        // redrawing the table are different powers. Transcribed from the
+        // spec-v2 §23.2 table.
+        'route_rcf_entries'         => ['admin', Scope::Everywhere],
     ];
 
     assertSame(count($spec), count(Capability::cases()), 'spec 4.5 has exactly this many rows');

@@ -347,6 +347,10 @@ test('the audit vocabulary is a type, and every writer uses it', function (): vo
         // — two verbs, because the pair brackets the window in which every
         // row under the account's id was the Admin's hand.
         'sign_in_as', 'sign_out_as',
+        // spec-v2 §23. An Admin starting requests on a named account's
+        // chain — its own verb, because "which requests did an Admin hand
+        // to whom" is one filter.
+        'route_rcf_entry',
     ];
 
     $actual = array_map(static fn (Action $a): string => $a->value, Action::cases());

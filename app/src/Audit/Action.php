@@ -174,6 +174,16 @@ enum Action: string
     case VoidConsolidatedRcf     = 'void_consolidated_rcf';
 
     /**
+     * An Admin ROUTED RCF requests to a named account in the approval flow
+     * (Phase 14.9, spec-v2 §23) rather than taking their own route. Its own
+     * verb rather than a submit_rcf_entry with a flag, because "which
+     * requests did an Admin start on somebody else's chain, and whose" is
+     * a question the Audit Log should answer with one filter: the row
+     * names the account the requests were handed to.
+     */
+    case RouteRcfEntry           = 'route_rcf_entry';
+
+    /**
      * An Admin signed in as another account, and came back (Phase 14.1,
      * spec-v2 §16). Two verbs rather than one, because the pair brackets a
      * window: every row the ACCOUNT's id wrote between them was the Admin's
@@ -233,6 +243,7 @@ enum Action: string
             self::GenerateConsolidatedRcf => 'Consolidated RCF generated',
             self::SetApprover             => 'Approver set',
             self::VoidConsolidatedRcf     => 'Consolidated RCF voided',
+            self::RouteRcfEntry           => 'RCF request routed by an Admin',
 
             self::SignInAs                => 'Signed in as another account',
             self::SignOutAs               => 'Returned to own account',

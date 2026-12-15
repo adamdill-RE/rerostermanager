@@ -65,6 +65,20 @@ use Rerm\Roster\RosterPage;
  * Every state change is one `rcf_entry_step` row and one audit row, in the
  * same transaction as the change.
  *
+ * ROUTED BY AN ADMIN (Phase 14.9, spec-v2 §23). An Admin's own route is the
+ * top of the chain, so their requests are approved on submission; route()
+ * is the second way their grid can go: the same rows, written pending WITH
+ * A NAMED ACCOUNT in the flow — the Vice Chairman whose team it is, a
+ * Division Vice Chairman, or the Admin themselves where they are drawn in
+ * a chain — and from there the request goes up that account's chain
+ * through approve() exactly as if they had asked. Nothing after the first
+ * step knows the difference, on purpose: the step's note and the audit
+ * verb (`route_rcf_entry`) are the record of who started it where. The
+ * Admin stays the requester — their list, their withdrawal — and so, by
+ * the rule in ApprovalFlow::nextAfter(), a chain that would come back to
+ * them ends with the account before them: the person who asked has
+ * already said yes.
+ *
  * THE ONE EMAIL (Phase 14.6, spec-v2 §20). When entries are routed to an
  * account — on submission, and on an approval that passes them up the
  * chain — that account is told by `ApprovalNotice`, AFTER the commit, one
@@ -237,20 +251,9 @@ final class RcfEntries
      */
     public function submit(User $requester, int $showYearId, array $form): array
     {
-        $filled = [];
-        foreach (array_values((array) ($form['entries'] ?? [])) as $entry) {
-            if (!RosterChangeForm::entryIsBlank($entry)) {
-                $filled[] = $entry;
-            }
-        }
-
-        if ((string) ($form['subcommittee'] ?? '') === '') {
-            return ['created' => [], 'state' => '', 'approver' => null, 'notice' => null,
-                'refused' => 'Choose the sub-committee these requests are about before submitting them.'];
-        }
-        if ($filled === []) {
-            return ['created' => [], 'state' => '', 'approver' => null, 'notice' => null,
-                'refused' => 'Nothing is filled in yet, so there is no change to ask for. Add at least one row.'];
+        [$filled, $refused] = self::filled($form);
+        if ($refused !== null) {
+            return $refused;
         }
 
         $route = $this->flow->routeFor($requester);
@@ -274,12 +277,164 @@ final class RcfEntries
         // carries a team and a real title is the record's, not the screen's.
         // After the route, so an account with nothing drawn still learns
         // that first.
-        $problems = array_values(array_filter((array) ($form['problems'] ?? []), 'is_string'));
-        if ($problems !== []) {
+        $problems = self::problems($form);
+        if ($problems !== null) {
             return ['created' => [], 'state' => $route['state'], 'approver' => $approver, 'notice' => null,
-                'refused' => implode(' ', $problems)];
+                'refused' => $problems];
         }
 
+        return $this->create($requester, $showYearId, $form, $filled, $route, $approver, null);
+    }
+
+    /**
+     * An Admin's grid, handed to a named account in the flow (Phase 14.9,
+     * spec-v2 §23.3) instead of taking the Admin's own route. The rows are
+     * written exactly as submit() writes them — resolved by RcfPage, one
+     * entry each, the sub-committee on every one — but PENDING with
+     * `$approverId`, whoever the Admin's own approver is; from there
+     * approve() carries them up that account's chain.
+     *
+     * Four refusals, in words, writing nothing: the caller does not hold
+     * `route_rcf_entries` (the route guard is the level; this is the
+     * capability re-asked at the write, CLAUDE.md's rule); no account was
+     * chosen; the account is not in a flow — not drawn and approving nobody
+     * — because a request handed to it would be approved once and go
+     * nowhere, which is what the Admin's own route already does; or the
+     * account no longer exists or is inactive. The Admin may name
+     * THEMSELVES when they are in a flow: the request then waits on their
+     * approval and goes up their own chain, which is how an Admin who is
+     * also a Vice Chairman asks as one.
+     *
+     * The first step's note says who it was routed to, the audit verb is
+     * `route_rcf_entry`, and the account is told by ApprovalNotice as
+     * `ROUTED`, after the commit. `state` comes back as 'routed'.
+     *
+     * @param array<string, mixed> $form RcfPage::formFromInput()'s answer
+     * @return array{created: array<int, int>, state: string, approver: ?array{id: int, name: string}, refused: ?string, notice: ?array{outcome: string, name: string, count: int}}
+     */
+    public function route(User $admin, int $showYearId, array $form, int $approverId): array
+    {
+        [$filled, $refused] = self::filled($form);
+        if ($refused !== null) {
+            return $refused;
+        }
+
+        if (!Access::mayUse($admin, Capability::RouteRcfEntries)) {
+            return ['created' => [], 'state' => 'refused', 'approver' => null, 'notice' => null,
+                'refused' => 'Only an Admin may route requests to somebody else\'s chain. Submit them on your own route instead.'];
+        }
+        if ($approverId <= 0) {
+            return ['created' => [], 'state' => 'refused', 'approver' => null, 'notice' => null,
+                'refused' => 'Choose who these requests go to first, or leave the choice blank to submit them on your own route.'];
+        }
+
+        $approver = $this->account($approverId);
+        if ($approver === null) {
+            return ['created' => [], 'state' => 'refused', 'approver' => null, 'notice' => null,
+                'refused' => 'That account no longer exists or is inactive, so nothing can be routed to it. Nothing was written.'];
+        }
+        if (!$this->flow->inFlow($approverId)) {
+            return ['created' => [], 'state' => 'refused', 'approver' => $approver, 'notice' => null,
+                'refused' => $approver['name'] . ' is not in the approval flow — nothing is drawn for them on Create Approval Flow '
+                    . 'and nobody routes to them — so a request handed to them would go nowhere after their approval. '
+                    . 'Draw them in first, or choose somebody who is.'];
+        }
+
+        $problems = self::problems($form);
+        if ($problems !== null) {
+            return ['created' => [], 'state' => 'refused', 'approver' => $approver, 'notice' => null, 'refused' => $problems];
+        }
+
+        return $this->create(
+            $admin,
+            $showYearId,
+            $form,
+            $filled,
+            ['state' => 'approver', 'approver' => $approverId],
+            $approver,
+            $approver
+        );
+    }
+
+    /**
+     * Where this Admin may route the requests on their grid, for the
+     * screen's select (ApprovalFlow::destinations()), grouped around the
+     * sub-committee the grid is headed with — or null when the caller may
+     * not route at all, so the screen draws no control for a Vice
+     * Chairman. `$subcommittee` is RcfPage::page()'s chosen option, or null
+     * before one is loaded.
+     *
+     * @param ?array<string, mixed> $subcommittee
+     * @return ?array{me: ?array<string, mixed>, on_chain: array<int, array<string, mixed>>, elsewhere: array<int, array<string, mixed>>}
+     */
+    public function destinations(User $user, ?array $subcommittee): ?array
+    {
+        if (!Access::mayUse($user, Capability::RouteRcfEntries)) {
+            return null;
+        }
+
+        return $this->flow->destinations(
+            $user,
+            isset($subcommittee['team_id']) ? (int) $subcommittee['team_id'] : null,
+            isset($subcommittee['division_id']) ? (int) $subcommittee['division_id'] : null
+        );
+    }
+
+    /**
+     * The filled rows of a resolved grid, or the refusal a grid with no
+     * sub-committee or no rows earns — the two checks submit() and route()
+     * share, before either asks about a route.
+     *
+     * @param array<string, mixed> $form
+     * @return array{0: array<int, array<string, mixed>>, 1: ?array<string, mixed>}
+     */
+    private static function filled(array $form): array
+    {
+        $filled = [];
+        foreach (array_values((array) ($form['entries'] ?? [])) as $entry) {
+            if (!RosterChangeForm::entryIsBlank($entry)) {
+                $filled[] = $entry;
+            }
+        }
+
+        if ((string) ($form['subcommittee'] ?? '') === '') {
+            return [[], ['created' => [], 'state' => '', 'approver' => null, 'notice' => null,
+                'refused' => 'Choose the sub-committee these requests are about before submitting them.']];
+        }
+        if ($filled === []) {
+            return [[], ['created' => [], 'state' => '', 'approver' => null, 'notice' => null,
+                'refused' => 'Nothing is filled in yet, so there is no change to ask for. Add at least one row.']];
+        }
+
+        return [$filled, null];
+    }
+
+    /** What RcfPage::formFromInput() found wrong with the rows, as one sentence, or null. */
+    private static function problems(array $form): ?string
+    {
+        $problems = array_values(array_filter((array) ($form['problems'] ?? []), 'is_string'));
+
+        return $problems === [] ? null : implode(' ', $problems);
+    }
+
+    /**
+     * The write submit() and route() share: one entry per filled row,
+     * pending with `$route['approver']` or approved on submission at the
+     * top, one step each, one audit row each, one transaction; then the
+     * notice, after the commit. `$routed` is the account an Admin handed
+     * the rows to, or null for an ordinary submission — the only thing
+     * that differs between the two is the step's note, the audit verb and
+     * how the recipient is told.
+     *
+     * @param array<string, mixed>             $form
+     * @param array<int, array<string, mixed>> $filled
+     * @param array{state: string, approver: ?int} $route
+     * @param ?array{id: int, name: string}     $approver
+     * @param ?array{id: int, name: string}     $routed
+     * @return array{created: array<int, int>, state: string, approver: ?array{id: int, name: string}, refused: ?string, notice: ?array{outcome: string, name: string, count: int}}
+     */
+    private function create(User $requester, int $showYearId, array $form, array $filled, array $route, ?array $approver, ?array $routed): array
+    {
         $members = $this->memberIds(array_map(
             static fn (array $e): string => (string) ($e['member_number'] ?? ''),
             $filled
@@ -331,14 +486,17 @@ final class RcfEntries
                 $id        = (int) $this->pdo->lastInsertId();
                 $created[] = $id;
 
-                $step->execute([':entry' => $id, ':step' => 1, ':actor' => $requester->id, ':action' => 'submitted', ':note' => '']);
+                // A routed request's first step says where an Admin started
+                // it (Phase 14.9); trail() reads the note back.
+                $step->execute([':entry' => $id, ':step' => 1, ':actor' => $requester->id, ':action' => 'submitted',
+                    ':note' => $routed === null ? '' : 'Routed to ' . $routed['name']]);
                 if ($top) {
                     $step->execute([':entry' => $id, ':step' => 2, ':actor' => $requester->id, ':action' => 'approved',
                         ':note' => 'Top of the chain: approved on submission.']);
                 }
 
                 $audit[] = [
-                    'action'    => Action::SubmitRcfEntry,
+                    'action'    => $routed === null ? Action::SubmitRcfEntry : Action::RouteRcfEntry,
                     'entity'    => 'rcf_entry',
                     'entity_id' => (string) $id,
                     'before'    => null,
@@ -349,7 +507,7 @@ final class RcfEntries
                         'type'          => (string) ($entry['type'] ?? ''),
                         'status'        => $top ? 'approved' : 'pending',
                         'waiting_on'    => $top ? null : $route['approver'],
-                    ],
+                    ] + ($routed === null ? [] : ['routed_to' => $routed['id'], 'routed_to_name' => $routed['name']]),
                 ];
             }
 
@@ -370,13 +528,13 @@ final class RcfEntries
                 (int) $route['approver'],
                 count($created),
                 $requester->displayName,
-                ApprovalNotice::SUBMITTED,
+                $routed === null ? ApprovalNotice::SUBMITTED : ApprovalNotice::ROUTED,
                 $requester->id
             );
         }
 
-        return ['created' => $created, 'state' => $route['state'], 'approver' => $approver, 'refused' => null,
-            'notice' => $notice];
+        return ['created' => $created, 'state' => $routed === null ? $route['state'] : 'routed', 'approver' => $approver,
+            'refused' => null, 'notice' => $notice];
     }
 
     // -----------------------------------------------------------------------
@@ -1184,8 +1342,11 @@ final class RcfEntries
         $trail = [];
         foreach ((array) ($entry['steps'] ?? []) as $step) {
             $who     = (string) ($step['actor_name'] ?? '');
+            $note    = trim((string) ($step['note'] ?? ''));
             $trail[] = match ((string) ($step['action'] ?? '')) {
-                'submitted' => 'Asked by ' . $who,
+                // "Asked by Ada Admin — routed to Erin Delta" when an Admin
+                // started it on somebody's chain (Phase 14.9).
+                'submitted' => 'Asked by ' . $who . ($note !== '' ? ' — ' . lcfirst($note) : ''),
                 'approved'  => 'Approved by ' . $who,
                 'returned'  => 'Returned by ' . $who,
                 'withdrawn' => 'Withdrawn by ' . $who,
