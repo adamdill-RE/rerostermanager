@@ -20,7 +20,29 @@ file copy.
 
 ### For the next session
 
-This branch is **1.14.9**: Phase 14.9, routed by an Admin
+This branch is **1.14.10**: Phase 14.10, the member cells and the reason
+that never arrived (`docs/spec-v2.md` §24) — three reports from a Division
+Chairman after a round of real requests: an RCF with two names and no
+member number, one with a number and no name, and a resignation whose
+drop code "is not publishing" however often it was put back. The last is a
+bug as old as Create Forms: `REMOVE_REASONS` is keyed by the numbers `1`
+to `6`, PHP stores those keys as ints, and `RcfPage::oneOf()` compared the
+posted `"4"` against them strictly, so **every removal's reason was blanked
+on the way to the form and to the request since Phase 9**. It compares as
+strings now, and a test posts all six. The first two were rows the screen
+accepted and should not have: `RcfPage::problems()` now refuses, by row
+and in words, on both grid screens, a filled row with neither member cell,
+a bare name standing in `HLS&R no.` beside a name in `Member name`, and a
+number the roster the caller can see does not answer with the name cell
+blank (a dropped member, a purged one and one outside the caller's scope
+all read the same). A name typed alone in either cell, and a number with a
+name beside it, still go on as typed. No migration; nothing kept changes.
+After Deploy HEAD Commit: the footer reading 1.14.10; then, as a Vice
+Chairman through Sign In As, a removal with a reason and read the reason
+on *Your requests*; then a row with a name in the number cell and read the
+refusal. The requests already in the chain with no member or two names
+stay as they are: their approver returns them with a note, and the officer
+asks again. Before it, `main` was **1.14.9**: Phase 14.9, routed by an Admin
 (`docs/spec-v2.md` §23) — one request from the owner. **An Admin can now
 start RCF requests on somebody else's chain.** Create RCF Requests gains,
 for an Admin only, a **Route to** select under Submit: the accounts in the

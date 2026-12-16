@@ -1105,6 +1105,16 @@ test('a submitted form is resolved against the lists, never taken as typed', fun
                 'remove_reason'    => '99',
                 'member_name'           => 'Somebody Unknown',
             ],
+            2 => [
+                // A removal with its reason, as the <select> posts it: the
+                // string "4". It has to come out the other side as "4" — it
+                // did not, from Phase 9 to Phase 14.10 (spec-v2 §24.1),
+                // because REMOVE_REASONS' numeric keys come back from
+                // array_keys() as ints and the comparison was strict.
+                'type'          => 'R',
+                'member_number' => $f['members']['m2']['number'],
+                'remove_reason' => '4',
+            ],
         ],
     ]);
 
@@ -1128,9 +1138,23 @@ test('a submitted form is resolved against the lists, never taken as typed', fun
     assertSame('Somebody Unknown', $form['entries'][1]['member_name'], 'the typed name survives');
     assertSame('', $form['entries'][1]['member_number']);
 
-    // And rows three to twenty-five are untouched.
+    // Row three: a real reason survives the trip, and so does every one of
+    // the six — a form with a resignation on it says why (§24.1).
+    assertSame('R', $form['entries'][2]['type']);
+    assertSame('4', $form['entries'][2]['remove_reason'], 'the remove reason is kept');
+    assertSame('Bravo, Carol', $form['entries'][2]['member_name']);
+    foreach (array_keys(RosterChangeForm::REMOVE_REASONS) as $code) {
+        $one = $page->formFromInput(rcf_captain(), [
+            'subcommittee' => 't:' . $f['teams']['a'],
+            'row'          => [0 => ['type' => 'R', 'member_number' => $f['members']['m2']['number'], 'remove_reason' => (string) $code]],
+        ]);
+        assertSame((string) $code, $one['entries'][0]['remove_reason'], "reason {$code} survives");
+        assertSame([], $one['problems'], "reason {$code} raises nothing");
+    }
+
+    // And rows four to twenty-five are untouched.
     assertSame(RosterChangeForm::ROWS, count($form['entries']));
-    assertTrue(RosterChangeForm::entryIsBlank($form['entries'][2]), 'row three is blank');
+    assertTrue(RosterChangeForm::entryIsBlank($form['entries'][3]), 'row four is blank');
 });
 
 test('a typed previous title wins over the roster, and a sub-committee outside the list is nothing', function (): void {
