@@ -805,6 +805,28 @@ the top into one or more **consolidated** forms kept through the same
 - **An entry never writes the roster**, approved or not. A form is a
   request; the next import is the answer. A test reads both classes for it.
 
+### Routed by an Admin
+
+Phase 14.9 (spec-v2 §23). An Admin's own route is the top of the chain,
+so their requests are approved on submission; **Route to**, under Submit
+on Create RCF Requests, is the second way their grid can go — the rows
+written **pending with a named account in the flow** (`RcfEntries::route()`,
+the same `create()` as `submit()`), and from there up *that* account's
+chain through `approve()` exactly as if they had asked. `route_rcf_entries`
+is Admin / Everywhere and its own row, asked when the control is drawn
+(`destinations()` is null for anybody else, so no control) and again at
+the write. Only an account **in** a flow — drawn, or somebody's approver
+(`ApprovalFlow::inFlow()`) — may be chosen, the Admin included where they
+are drawn; the select groups them as *Yourself*, *On the chain for* the
+loaded sub-committee (placed on the team or in the division, then their
+chains, each option saying where it goes next) and *Elsewhere in the flow*
+(`ApprovalFlow::destinations()`), placement read for grouping only. The
+Admin stays the requester; the first step's note says *Routed to X*, the
+audit verb is `route_rcf_entry`, the notice's wording is *routed them to
+you*, and a chain that would come back to the Admin ends with the account
+before them (`nextAfter()`'s rule: the requester has already said yes).
+No migration, and a Vice Chairman's screen is unchanged by a byte.
+
 ### After the form: HLSR's answer, and the void
 
 Phase 14.2 (spec-v2 §17). **A generated entry is not done when it is on a
@@ -869,6 +891,7 @@ Each phase ends shippable. `docs/spec-v1.md` carries the detail through 8.7,
 | **14.6 · The menu on sign-in, the approver's email, and `Last, First`** | A sign-in lands on the menu for every level, `/dashboard` one tap away; the application's second email — `Rerm\Forms\ApprovalNotice`, to the Vice Chairman or above that RCF requests have just been routed to, on submission and on an approval that passes them on, one message per recipient, no member's details in it, after the commit, behind the interlocks and `mail.rcf_approval_notices`; the flash says emailed or why not; the MEMBER NAME cell is `Last, First` from the roster, matched either way round | A Division Chairman learns from their inbox that three requests are waiting, opens the link, and reads every name last name first |
 | **14.7 · The team on every line, and four rules the form implied** | Every list of RCF lines and requests carries a **Team** column — the form's (an addition's destination, or the heading's team) first, the roster's second with a note saying so, from one `RcfTracking::teamFor()`; an addition's NEW SUB-COMMITTEE is the team they will join, filled from a team heading and required under a division one; a row naming no team is held for a **second look** that shows what the roster says and takes a key for exactly those rows (no script: a server round trip); INTERVIEW REQUIRED OR SPONSORED BY is a Division Vice Chairman's cell and above, disabled and dropped for everybody else, read off the title's breadth (`User::$title`); CHANGE/ADD TITLE is a `<select>` of the roster's titles and the export's spellings, required on an addition and a title change | A Division Chairman reads which team every request is about without opening a card, a request cannot carry a misspelled title or an addition with nowhere to go, and a forgotten team change is caught before it is a request |
 | **14.8 · The email log, and the people a team is waiting for** | `email_log` (`015_email_log.sql`) written by the Mailer on every attempt — purpose, reason, recipient, subject, transport, outcome and the interlock or error — and `/email-log` (Admin, on `view_audit_log`, read-only) to read it; and **ghost rows** on View My Roster and My Roster Status whenever the screen is a team view: every RCF addition the roster has not yet answered, from a kept form's line or a request in the chain, dashed and chipped *Pending RCF*, counted nowhere | An Admin answers "did Bob get the email" from a screen, and a Captain sees the recruit whose RCF went in last month beside the team they are joining, marked as not yet on the HLSR roster |
+| **14.9 · Routed by an Admin** | `route_rcf_entries` (Admin / Everywhere, its own row) and **Route to** on Create RCF Requests: an Admin's grid written pending with a chosen account in the approval flow — grouped as the Admin themselves where drawn, the chain for the loaded sub-committee, and the rest of the flow — and carried up that account's chain by the same approve; its own audit verb, its own notice wording, the Admin still the requester | An Admin files a Captain's emailed resignation under their own name and the team's Vice Chairman, Division Vice Chairman and Division Chairman still sign it off in turn, without anybody being signed in as |
 | **10.x · v2** | Recruiting and retention automation; multi-year contact history (OI-12) | see `docs/spec-v2.md` |
 
 Phases 4 and 5 are the product. Everything before them is plumbing and

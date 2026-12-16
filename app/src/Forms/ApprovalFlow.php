@@ -87,7 +87,8 @@ final class ApprovalFlow
 
         $read = $this->pdo->prepare(
             'SELECT u.id, u.effective_level, m.member_number, m.first_name, m.last_name, m.preferred_name,'
-            . ' m.title, t.name AS team_name, d.name AS division_name, d.is_placeholder'
+            . ' m.title, m.team_id, m.division_id, t.name AS team_name, t.division_id AS team_division_id,'
+            . ' d.name AS division_name, d.is_placeholder'
             . ' FROM app_user u'
             . ' INNER JOIN member m ON m.id = u.member_id'
             . ' LEFT JOIN team t ON t.id = m.team_id'
@@ -98,6 +99,16 @@ final class ApprovalFlow
         );
         $read->execute($bind);
 
+        // The team sets (app_user_team): a Vice Chairman widened to the
+        // teams they really cover is placed on each of them, for the one
+        // question that reads placement here — which accounts are on the
+        // chain for a team (destinations(), Phase 14.9). One query for the
+        // whole screen; read-only.
+        $teamSets = [];
+        foreach ($this->pdo->query('SELECT app_user_id, team_id FROM app_user_team ORDER BY app_user_id, team_id')->fetchAll() as $row) {
+            $teamSets[(int) $row['app_user_id']][] = (int) $row['team_id'];
+        }
+
         $table    = $this->table();
         $approves = self::approvesCounts($table);
         $accounts = [];
@@ -107,6 +118,15 @@ final class ApprovalFlow
 
             $accounts[$id] = [
                 'id'            => $id,
+                // Where the roster places them: their own team and division,
+                // and the team's division where the member's own is the
+                // placeholder. Display and the chain-for-a-team question
+                // only — never an access check (CLAUDE.md).
+                'team_id'       => $row['team_id'] === null ? null : (int) $row['team_id'],
+                'division_id'   => (int) ($row['is_placeholder'] ?? 0) === 1 || $row['division_id'] === null
+                    ? ($row['team_division_id'] === null ? null : (int) $row['team_division_id'])
+                    : (int) $row['division_id'],
+                'scope_team_ids' => $teamSets[$id] ?? [],
                 'name'          => RosterPage::displayName(
                     (string) $row['preferred_name'],
                     (string) $row['first_name'],
@@ -133,7 +153,10 @@ final class ApprovalFlow
         }
 
         // The chain each account's entries would take, in names, so the Admin
-        // reads "→ Bob → Carl" beside the row rather than following arrows.
+        // reads "→ Bob → Carl" beside the row rather than following arrows;
+        // and in ids, for destinations(). An account is IN THE FLOW when it
+        // is drawn — an approver or the top — or somebody routes to it: an
+        // account with nothing drawn that approves nobody is on no chain.
         foreach ($accounts as $id => $account) {
             $walk  = self::walk($table, $id);
             $names = [];
@@ -141,10 +164,119 @@ final class ApprovalFlow
                 $names[] = $accounts[$step]['name'] ?? ('account #' . $step);
             }
             $accounts[$id]['chain']     = $names;
+            $accounts[$id]['chain_ids'] = $walk['chain'];
             $accounts[$id]['chain_end'] = $walk['end'];
+            $accounts[$id]['in_flow']   = $account['state'] !== 'unset' || $account['approves'] > 0;
         }
 
         return array_values($accounts);
+    }
+
+    /**
+     * Is this account in a flow — drawn as an approver or the top, or named
+     * as somebody's approver? The one question route() asks of its
+     * destination (Phase 14.9, spec-v2 §23.3): a request handed to an
+     * account on no chain would be approved by one person and go nowhere
+     * else, which is what the Admin's own route already does.
+     */
+    public function inFlow(int $userId): bool
+    {
+        $table = $this->table();
+        $drawn = $table[$userId] ?? null;
+        if ($drawn !== null && ($drawn['top'] || $drawn['approver'] !== null)) {
+            return true;
+        }
+
+        return (self::approvesCounts($table)[$userId] ?? 0) > 0;
+    }
+
+    /**
+     * Where an Admin may route the requests on their grid (Phase 14.9,
+     * spec-v2 §23.3): every active account in the flow, in three groups
+     * the screen draws as three option groups.
+     *
+     *   me        the Admin themselves, when they are in a flow — a request
+     *             routed to oneself waits on one's own approval and then
+     *             goes up one's own chain, which is how an Admin who is
+     *             also a Vice Chairman asks as a Vice Chairman
+     *   on_chain  the accounts a request FROM the chosen sub-committee would
+     *             pass through: every account in the flow the roster
+     *             places on that team (their own team, or a team set that
+     *             holds it) or in that division, and every account on
+     *             their chains — the Vice Chairman first, then their
+     *             Division Vice Chairman, then the Division Chairman. A team
+     *             with no account of its own falls back to its division's.
+     *   elsewhere every other account in the flow, by name
+     *
+     * Each account carries `then`: the chain in names from there on, so the
+     * option reads "Erin Delta — Vice Chairman, then Bob Approver → Carl
+     * Chair" and the Admin knows where the request goes next. Placement is
+     * the roster's and the team sets', read for display grouping only; what
+     * the destination may do with the request is the flow's question, and
+     * nothing here reads team.area or widens a scope.
+     *
+     * @return array{me: ?array<string, mixed>, on_chain: array<int, array<string, mixed>>, elsewhere: array<int, array<string, mixed>>}
+     */
+    public function destinations(User $admin, ?int $teamId, ?int $divisionId): array
+    {
+        $accounts = [];
+        foreach ($this->accounts() as $account) {
+            if ($account['in_flow']) {
+                $accounts[(int) $account['id']] = $account + ['then' => $account['chain']];
+            }
+        }
+
+        // A team option names the team alone (RcfPage::subcommittees()); its
+        // division is the fallback when nobody in the flow is placed on it.
+        $teamDivision = null;
+        if ($teamId !== null) {
+            $read = $this->pdo->prepare('SELECT division_id FROM team WHERE id = :id');
+            $read->execute([':id' => $teamId]);
+            $found        = $read->fetchColumn();
+            $teamDivision = $found === false || $found === null ? null : (int) $found;
+        }
+
+        $placed = static function (array $account, ?int $team, ?int $division): bool {
+            if ($team !== null && ($account['team_id'] === $team || in_array($team, $account['scope_team_ids'], true))) {
+                return true;
+            }
+
+            return $division !== null && $account['division_id'] === $division;
+        };
+
+        $starters = array_filter($accounts, static fn (array $a): bool => $placed($a, $teamId, $divisionId));
+        if ($starters === [] && $teamId !== null && $teamDivision !== null) {
+            $starters = array_filter($accounts, static fn (array $a): bool => $placed($a, null, $teamDivision));
+        }
+
+        // Nearest the sub-committee first: the lowest level, then by name
+        // (accounts() is already by name); then everybody their chains pass
+        // through, in the order first met.
+        uasort($starters, static fn (array $a, array $b): int =>
+            [$a['level']->rank(), (string) $a['name']] <=> [$b['level']->rank(), (string) $b['name']]);
+
+        $onChain = [];
+        foreach ($starters as $starter) {
+            $onChain[(int) $starter['id']] = $starter;
+        }
+        foreach ($starters as $starter) {
+            foreach ($starter['chain_ids'] as $step) {
+                if (isset($accounts[$step]) && !isset($onChain[$step])) {
+                    $onChain[$step] = $accounts[$step];
+                }
+            }
+        }
+
+        $me = $accounts[$admin->id] ?? null;
+        unset($onChain[$admin->id]);
+
+        $elsewhere = array_diff_key($accounts, $onChain, [$admin->id => true]);
+
+        return [
+            'me'        => $me,
+            'on_chain'  => array_values($onChain),
+            'elsewhere' => array_values($elsewhere),
+        ];
     }
 
     /**

@@ -77,6 +77,8 @@ final class ApprovalNotice
     /** How the requests reached the recipient — the sentence in the body. */
     public const SUBMITTED = 'submitted';
     public const PASSED_ON = 'passed_on';
+    /** An Admin handed them to the recipient's chain (Phase 14.9, spec-v2 §23). */
+    public const ROUTED    = 'routed';
 
     public function __construct(
         private readonly PDO $pdo,
@@ -106,7 +108,7 @@ final class ApprovalNotice
      * Tell one account that `$count` requests now wait on them.
      *
      * @param string $by      who sent them on, as a screen names them
-     * @param string $how     self::SUBMITTED or self::PASSED_ON
+     * @param string $how     self::SUBMITTED, self::PASSED_ON or self::ROUTED
      * @param ?int   $actorId their account, for the email log's "prompted by"
      * @return array{outcome: string, name: string, count: int}
      */
@@ -158,15 +160,17 @@ final class ApprovalNotice
      * What prompted the message, as the email log prints it: the count and
      * who moved the requests — never which members they are about.
      *
-     * @param string $how self::SUBMITTED or self::PASSED_ON
+     * @param string $how self::SUBMITTED, self::PASSED_ON or self::ROUTED
      */
     public static function reason(int $count, string $by, string $how): string
     {
         $what = $count . ' RCF ' . ($count === 1 ? 'request' : 'requests');
 
-        return $how === self::PASSED_ON
-            ? $what . ' approved and passed on by ' . $by
-            : $what . ' submitted by ' . $by;
+        return match ($how) {
+            self::PASSED_ON => $what . ' approved and passed on by ' . $by,
+            self::ROUTED    => $what . ' routed by ' . $by,
+            default         => $what . ' submitted by ' . $by,
+        };
     }
 
     /** The subject line: the count, and nothing a filter would have to read twice. */
@@ -182,16 +186,18 @@ final class ApprovalNotice
     /**
      * The body — plain text, and no member in it (see the class comment).
      *
-     * @param string $how self::SUBMITTED or self::PASSED_ON
+     * @param string $how self::SUBMITTED, self::PASSED_ON or self::ROUTED
      */
     public static function body(string $name, int $count, string $by, string $how, string $link): string
     {
         $them = $count === 1 ? 'it' : 'them';
         $what = $count === 1 ? 'request' : 'requests';
 
-        $sentence = $how === self::PASSED_ON
-            ? sprintf('%s approved %s and passed %s on to you.', $by, $them, $them)
-            : sprintf('%s submitted %s.', $by, $them);
+        $sentence = match ($how) {
+            self::PASSED_ON => sprintf('%s approved %s and passed %s on to you.', $by, $them, $them),
+            self::ROUTED    => sprintf('%s routed %s to you.', $by, $them),
+            default         => sprintf('%s submitted %s.', $by, $them),
+        };
 
         return sprintf(
             "Hi %s,\n\n"

@@ -61,8 +61,9 @@ test('the dropped route is guarded, scoped, and shares view_roster', function ()
     assertSame(Level::Officer, Capability::ViewRoster->minimumLevel());
     // Phase 14 (spec-v2 §15.2) added four rows: the three entry capabilities
     // and the flow. Twenty-four, transcribed here so a fifth is noticed.
-    // Twenty-five since Phase 14.1: sign_in_as (spec-v2 §16).
-    assertSame(25, count(Capability::cases()), 'the matrix is still 25 rows');
+    // Twenty-five since Phase 14.1: sign_in_as (spec-v2 §16). Twenty-six
+    // since Phase 14.9: route_rcf_entries (spec-v2 §23).
+    assertSame(26, count(Capability::cases()), 'the matrix is still 26 rows');
 });
 
 test('the dropped screen has no write path at all', function (): void {

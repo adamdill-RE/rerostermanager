@@ -18,6 +18,16 @@ declare(strict_types=1);
  * approved by whom, returned with what note, or on which form. A pending
  * one can be withdrawn. Every rendered value goes through e().
  *
+ * An ADMIN sees one more control (Phase 14.9, spec-v2 §23): under Submit, a
+ * "Route to" select of every account in the approval flow, grouped around
+ * the sub-committee the grid is headed with — the accounts a request from
+ * that team would pass through first, themselves where they are drawn in
+ * a chain, everybody else after — so the requests can be started on
+ * somebody else's chain instead of being approved on the Admin's own
+ * submission. Left blank, nothing changes: the requests take the Admin's
+ * own route exactly as before. Nobody below Admin sees the control, and
+ * the write re-asks the capability (RcfEntries::route()).
+ *
  * @var Rerm\App                             $app
  * @var Rerm\Auth\User                       $user
  * @var array<int, array{0:string,1:string}> $notices
@@ -27,6 +37,9 @@ declare(strict_types=1);
  * @var array{state: string, approver: ?array{id: int, name: string}, approves?: int} $route
  * @var array<string, mixed>|null            $confirm RcfPage::formFromInput()'s answer, when a
  *      submission was held for the second look (Phase 14.7, spec-v2 §21.3)
+ * @var array{me: ?array<string, mixed>, on_chain: array<int, array<string, mixed>>, elsewhere: array<int, array<string, mixed>>}|null $destinations
+ *      RcfEntries::destinations(): where this caller may route, or null when they may not (Phase 14.9)
+ * @var string $route_to the account chosen so far, as posted, so Load and Add rows keep it
  */
 
 use Rerm\Csrf;
@@ -46,8 +59,24 @@ foreach ($subcommittees as $option) {
     $grouped[(string) $option['group']][] = $option;
 }
 
-$canSubmit = $route['state'] !== 'unset';
+$destinations = $destinations ?? null;
+$routeTo      = (string) ($route_to ?? '');
+$mayRoute     = $destinations !== null;
+
+// An Admin with nothing drawn for themselves can still route (Phase 14.9):
+// the grid is drawn, and a blank choice is refused by submit() in words.
+$canSubmit = $route['state'] !== 'unset' || $mayRoute;
 $back      = 'rcf-entries';
+
+/** One option of the Route to select: who, their title, and where it goes from them. */
+$destination = static function (array $account, bool $me = false) use ($routeTo): string {
+    $then = $account['then'] === []
+        ? ($me ? ' — then you generate the form' : ' — top of the chain')
+        : ' → ' . implode(' → ', $account['then']);
+
+    return '<option value="' . e((string) $account['id']) . '"' . ($routeTo === (string) $account['id'] ? ' selected' : '') . '>'
+        . e(($me ? 'Yourself: ' : '') . (string) $account['name'] . ' — ' . (string) $account['title'] . $then) . '</option>';
+};
 ?>
 <h1>Create RCF Requests</h1>
 <p class="lede">
@@ -85,6 +114,14 @@ $back      = 'rcf-entries';
             Your requests cannot be submitted until an Admin draws, on Create Approval Flow,
             who approves them &mdash; or marks you <strong>Top of the chain</strong>, if nobody
             does. Nothing you type here is routed to a default.</p>
+    <?php } ?>
+    <?php if ($mayRoute) { ?>
+        <?php /* The Admin's second route (Phase 14.9, spec-v2 §23): said here,
+                 chosen under Submit once the sub-committee is loaded. */ ?>
+        <p>As an Admin you can also <strong>route</strong> requests to somebody else&rsquo;s chain:
+            under Submit, choose who approves them first &mdash; the Vice Chairman whose team it is,
+            their Division Vice Chairman, or yourself where you are drawn in a chain &mdash; and
+            they go up from there exactly as if that person had asked. Left blank, they take your own route.</p>
     <?php } ?>
 </div>
 
@@ -141,6 +178,42 @@ $back      = 'rcf-entries';
             submitted. Each request is logged with your name and can be withdrawn
             while it is still waiting.
         </p>
+        <?php if ($mayRoute) { ?>
+            <?php /* Route to (Phase 14.9, spec-v2 §23.4). The blank choice is the
+                     Admin's own route, so a screen that was never told about
+                     this control behaves as it always did; the groups are the
+                     chain for the sub-committee loaded above, the Admin where
+                     they are in a flow, and the rest of the flow. Nobody
+                     outside the flow is offered, and route() refuses them
+                     anyway. */ ?>
+            <label for="route_to">Route to</label>
+            <select id="route_to" name="route_to">
+                <option value=""<?= $routeTo === '' ? ' selected' : '' ?>><?= match ((string) $route['state']) {
+                    'top'      => 'Your own route — approved on submission; you are at the top of the chain',
+                    'approver' => 'Your own route — your approver, ' . e((string) ($route['approver']['name'] ?? '')),
+                    default    => 'Your own route — not set, so these would be refused: choose somebody below',
+                } ?></option>
+                <?php if ($destinations['me'] !== null) { ?>
+                    <optgroup label="Yourself"><?= $destination($destinations['me'], true) ?></optgroup>
+                <?php } ?>
+                <?php if ($destinations['on_chain'] !== []) { ?>
+                    <optgroup label="<?= e('On the chain for ' . (string) $chosen['label']) ?>"><?php
+                        foreach ($destinations['on_chain'] as $account) { echo $destination($account); }
+                    ?></optgroup>
+                <?php } ?>
+                <?php if ($destinations['elsewhere'] !== []) { ?>
+                    <optgroup label="Elsewhere in the flow"><?php
+                        foreach ($destinations['elsewhere'] as $account) { echo $destination($account); }
+                    ?></optgroup>
+                <?php } ?>
+            </select>
+            <p class="hint">
+                The person the requests wait on first; they go up that person&rsquo;s chain from there,
+                and that person is emailed if notices are on. Blank means your own route, as before.
+                <?php if ($destinations['on_chain'] === []) { ?>Nobody in the flow is placed on this
+                    sub-committee or its division, so the list is the whole flow.<?php } ?>
+            </p>
+        <?php } ?>
         <button type="submit" name="action" value="submit">Submit these requests</button>
     </div>
 <?php } ?>

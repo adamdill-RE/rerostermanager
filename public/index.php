@@ -2505,16 +2505,22 @@ function rcf_entries_screen(Rerm\App $app, Rerm\Auth\User $user, array $input, a
     }
 
     $entries = Rerm\Forms\RcfEntries::fromApp($app);
+    $page    = Rerm\Forms\RcfPage::fromApp($app)->page($user, $input);
 
     render($app, 'rcf-entries', 'Create RCF Requests', [
         'wide'    => true,
         'user'    => $user,
         'notices' => $notices === [] ? flash_take() : $notices,
-        'rcf'     => Rerm\Forms\RcfPage::fromApp($app)->page($user, $input),
+        'rcf'     => $page,
         'mine'    => $entries->mine($user),
         'counts'  => $entries->counts($user),
         'route'   => $entries->routeFor($user),
         'confirm' => $confirm,
+        // Where an Admin may route the requests instead (Phase 14.9, spec-v2
+        // §23): null for everybody else, so the view draws no control; the
+        // choice so far rides along so Load and Add rows keep it.
+        'destinations' => $entries->destinations($user, $page['subcommittee']),
+        'route_to'     => is_string($input['route_to'] ?? null) ? $input['route_to'] : '',
     ]);
 }
 
@@ -2567,7 +2573,14 @@ function rcf_entries_act(Rerm\App $app, Rerm\Auth\User $user): void
         exit;
     }
 
-    $result = $entries->submit($user, (int) $year['id'], $form);
+    // Routed (Phase 14.9, spec-v2 §23): an Admin chose an account under
+    // Submit, so the rows start on that account's chain. The capability is
+    // asked here so a posted route_to from anybody else is simply their own
+    // submission, and asked again inside route().
+    $routeTo = (int) ($_POST['route_to'] ?? 0);
+    $result  = $routeTo > 0 && Rerm\Auth\Access::mayUse($user, Rerm\Auth\Capability::RouteRcfEntries)
+        ? $entries->route($user, (int) $year['id'], $form, $routeTo)
+        : $entries->submit($user, (int) $year['id'], $form);
 
     if ($result['refused'] !== null) {
         rcf_entries_screen($app, $user, $_POST, [['warn', $result['refused']]]);
@@ -2579,9 +2592,12 @@ function rcf_entries_act(Rerm\App $app, Rerm\Auth\User $user): void
         '%d %s submitted and logged with your name. %s %s',
         $n,
         $n === 1 ? 'request' : 'requests',
-        $result['state'] === 'top'
-            ? 'You are at the top of the chain, so they are approved: put them on a form on Export Approved Requests to RCF Forms.'
-            : 'They are waiting on ' . (string) ($result['approver']['name'] ?? 'your approver') . '.',
+        match ((string) $result['state']) {
+            'top'    => 'You are at the top of the chain, so they are approved: put them on a form on Export Approved Requests to RCF Forms.',
+            'routed' => 'Routed to ' . (string) ($result['approver']['name'] ?? 'that account')
+                . ': they approve first, and the requests go up their chain from there.',
+            default  => 'They are waiting on ' . (string) ($result['approver']['name'] ?? 'your approver') . '.',
+        },
         // What the approver was told (Phase 14.6): emailed, or why not, in
         // the one sentence per outcome ApprovalNotice spells.
         $result['notice'] === null ? '' : Rerm\Forms\ApprovalNotice::sentence($result['notice'])

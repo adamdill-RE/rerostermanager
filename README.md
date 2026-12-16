@@ -20,8 +20,32 @@ file copy.
 
 ### For the next session
 
-This branch is **1.14.8**: Phase 14.8, the email log and the people a team
-is waiting for (`docs/spec-v2.md` §22) — two requests from the owner.
+This branch is **1.14.9**: Phase 14.9, routed by an Admin
+(`docs/spec-v2.md` §23) — one request from the owner. **An Admin can now
+start RCF requests on somebody else's chain.** Create RCF Requests gains,
+for an Admin only, a **Route to** select under Submit: the accounts in the
+approval flow, grouped as *Yourself* (where the Admin is drawn in a chain),
+*On the chain for* the sub-committee loaded above (the Vice Chairman
+placed on that team, then her Division Vice Chairman, then the Division
+Chairman — each option saying where it goes next) and *Elsewhere in the
+flow*. Chosen, the rows are written pending with that account instead of
+approved on the Admin's own submission, and from there the request goes up
+that account's chain through the same Approve screen as any other; the
+account is emailed with *routed them to you*, its Approve screen says
+*routed to Erin Delta by an Admin*, the Admin stays the requester and may
+withdraw it, and the audit verb is `route_rcf_entry`. Left blank, nothing
+changes. `route_rcf_entries` is Admin / Everywhere, its own row (twenty-six
+now), asked when the control is drawn and again at the write. No migration.
+After Deploy HEAD Commit: the footer reading 1.14.9; then, as an Admin,
+load a team on Create RCF Requests, read the Route to list, route one
+request to its Vice Chairman, and through Sign In As approve it as her and
+watch it reach her Division Vice Chairman. Three judgment calls are the
+owner's to overturn (§23.6): a chain that leads back to the Admin ends with
+the account before them rather than returning for the Admin's approval; the
+Admin, not the account routed to, is the requester; and Executive Officers
+do not hold the capability yet. Before it, `main` was **1.14.8**: Phase 14.8,
+the email log and the people a team is waiting for (`docs/spec-v2.md` §22)
+— two requests from the owner.
 **Every email the application tries to send is now logged**: the Mailer
 writes one `email_log` row per attempt (`015_email_log.sql`, a migration to
 run) with what prompted it, who it went to, and what became of it — sent,
