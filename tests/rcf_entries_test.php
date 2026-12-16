@@ -1562,6 +1562,28 @@ test('what a row needs a second look for, and what refuses it outright, are two 
     assertSame([], RcfPage::problems(1, $row(['type' => 'A', 'new_title' => 'Committee Member', 'new_subcommittee' => 'AF Bus Ops Team B']), [], $options));
     assertSame(2, count(RcfPage::problems(1, $row(['type' => 'A']), [], $options)), 'both at once, both named');
 
+    // Who the row is about (Phase 14.10, spec-v2 §24.2): the three member-cell
+    // shapes that reached a Division Chairman as forms somebody had to
+    // retype. A filled row with both cells blank is about nobody; a name in
+    // the HLS&R NO. cell beside a name in the name cell is named back rather
+    // than printed as a number; and a number the visible roster did not
+    // answer, with no name typed, is refused with the two things it can mean.
+    $nobody = $row(['type' => 'A', 'rookie' => '1', 'new_title' => 'Committee Member', 'new_subcommittee' => 'AF Bus Ops Team B', 'member_number' => '', 'member_name' => '']);
+    assertSame(['Row 1: say who this is about — their member number under HLS&R no., or, for somebody not on the roster yet, their name under Member name.'],
+        RcfPage::problems(1, $nobody, [], $options));
+    $twoNames = $row(['type' => 'A', 'new_title' => 'Committee Member', 'new_subcommittee' => 'AF Bus Ops Team B', 'member_number' => 'Kristen Sample', 'member_name' => 'Kristen Example']);
+    assertSame(['Row 2: "Kristen Sample" under HLS&R no. is not a member number. Put the number there, or leave it blank and put the name under Member name.'],
+        RcfPage::problems(2, $twoNames, [], $options));
+    $unanswered = $row(['type' => 'R', 'remove_reason' => '4', 'member_number' => 'AF000099', 'member_name' => '']);
+    assertSame(['Row 3: AF000099 is not on the roster you can see, so there is no name to fill in. Check the number, or type their name under Member name if they are not on the roster yet.'],
+        RcfPage::problems(3, $unanswered, [], $options, false));
+    assertSame([], RcfPage::problems(3, $unanswered, [], $options, true), 'a number the roster answered needs no typed name — entry() filled it in');
+    assertSame([], RcfPage::problems(3, $row(['type' => 'R', 'remove_reason' => '4', 'member_number' => 'AF000099', 'member_name' => 'Somebody New']), [], $options, false),
+        'a number with a name beside it goes on as typed: a transfer, or a member the caller cannot see');
+    assertSame([], RcfPage::problems(3, $row(['type' => 'A', 'new_title' => 'Committee Member', 'new_subcommittee' => 'AF Bus Ops Team B', 'member_number' => '', 'member_name' => 'Somebody New']), [], $options, false),
+        'a newcomer is a name alone');
+    assertSame([], RcfPage::problems(1, RosterChangeForm::emptyEntry(), [], $options, false), 'and a blank row is still nothing');
+
     // The key is for exactly these rows on this form, and nothing else.
     $confirm = [['member_number' => 'AF000001', 'member_name' => 'Alpha, Robert', 'type' => 'T', 'type_label' => 'Title Change', 'roster_team' => 'AF Bus Ops Team A', 'on_roster' => '1']];
     $key     = RcfPage::confirmKey($confirm, $division);
@@ -1613,6 +1635,60 @@ test('what a row needs a second look for, and what refuses it outright, are two 
     $index = af_source('public/index.php');
     assertSame(2, substr_count($index, 'rcf_held($form, $_POST,'), 'both grid screens hold the form the same way');
     assertTrue(str_contains(af_source('app/src/Forms/RcfEntries.php'), "\$form['problems']"), 'and submit() refuses a problem again');
+});
+
+test('the member cells and the remove reason are resolved the way the screen promised (Phase 14.10, spec-v2 §24)', function (): void {
+    $f    = af_fixture();
+    $page = new RcfPage(af_pdo());
+    $vc   = af_user('vc');
+    $team = ['subcommittee' => 't:' . $f['teams']['b']];
+
+    // §24.1: a resignation says why. The <select> posts "4"; the resolved
+    // row carries "4"; what every list prints names the reason.
+    $removal = $page->formFromInput($vc, $team + ['row' => [0 => ['type' => 'R', 'member_number' => $f['members']['m3']['number'], 'remove_reason' => '4']]]);
+    assertSame([], $removal['problems']);
+    assertSame('4', $removal['entries'][0]['remove_reason']);
+    assertSame('Echo <b>, Frank', $removal['entries'][0]['member_name'], 'the number carried the roster\'s name');
+    assertSame('Removed — Member Resigned', RcfTracking::wasBecomes($removal['entries'][0] + ['subcommittee' => 'AF Bus Ops Team B'])[1]);
+
+    // §24.2: a row about nobody is refused, with its other cells kept so the
+    // screen shows it back.
+    $nobody = $page->formFromInput($vc, $team + ['row' => [0 => ['type' => 'A', 'rookie' => '1', 'new_title' => 'Committee Member']]]);
+    assertSame(1, count($nobody['problems']));
+    assertTrue(str_contains($nobody['problems'][0], 'Row 1: say who this is about'), $nobody['problems'][0]);
+    assertSame('AF Bus Ops Team B', $nobody['entries'][0]['new_subcommittee'], 'the heading\'s team was still filled in');
+
+    // A name in the number cell beside a name in the name cell: two names,
+    // no number, the shape of the form that was retyped by hand. Named back,
+    // never printed in the HLS&R NO. column.
+    $twoNames = $page->formFromInput($vc, $team + ['row' => [0 => ['type' => 'A', 'rookie' => '1', 'new_title' => 'Committee Member',
+        'member_number' => 'Kristen Sample', 'member_name' => 'Kristen Example']]]);
+    assertSame(1, count($twoNames['problems']));
+    assertTrue(str_contains($twoNames['problems'][0], '"Kristen Sample" under HLS&R no. is not a member number'), $twoNames['problems'][0]);
+    // A name in the number cell ALONE is still the name: a newcomer typed
+    // into the first cell they saw.
+    $oneName = $page->formFromInput($vc, $team + ['row' => [0 => ['type' => 'A', 'rookie' => '1', 'new_title' => 'Committee Member', 'member_number' => 'Kristen Sample']]]);
+    assertSame([], $oneName['problems']);
+    assertSame(['', 'Kristen Sample'], [$oneName['entries'][0]['member_number'], $oneName['entries'][0]['member_name']]);
+
+    // A number the Vice Chairman cannot see (m1 is on Team A, and she sees
+    // Team B) with no name: the screen promised the roster's name and
+    // cannot keep it, so it says so instead of sending a bare number up
+    // the chain. With a name typed beside it, the row goes on as typed.
+    $outside = $page->formFromInput($vc, $team + ['row' => [0 => ['type' => 'R', 'remove_reason' => '5', 'member_number' => $f['members']['m1']['number']]]]);
+    assertSame(1, count($outside['problems']));
+    assertTrue(str_contains($outside['problems'][0], $f['members']['m1']['number'] . ' is not on the roster you can see'), $outside['problems'][0]);
+    $named = $page->formFromInput($vc, $team + ['row' => [0 => ['type' => 'R', 'remove_reason' => '5', 'member_number' => $f['members']['m1']['number'], 'member_name' => 'Robert Alpha']]]);
+    assertSame([], $named['problems']);
+    assertSame([$f['members']['m1']['number'], 'Robert Alpha', '5'],
+        [$named['entries'][0]['member_number'], $named['entries'][0]['member_name'], $named['entries'][0]['remove_reason']]);
+
+    // And submit() refuses what the screen refuses, writing nothing: the
+    // rule is the record's, not the screen's (§21's arrangement).
+    $before = count(af_entries()->mine($vc));
+    $result = af_entries()->submit($vc, $f['year'], $twoNames);
+    assertTrue(str_contains((string) $result['refused'], 'is not a member number'), (string) $result['refused']);
+    assertSame($before, count(af_entries()->mine($vc)), 'nothing was written');
 });
 
 test('a title is picked from one list, an addition names its team, and the sponsor cell is dropped for whoever may not fill it', function (): void {

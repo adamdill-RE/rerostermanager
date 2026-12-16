@@ -247,7 +247,13 @@ final class RcfPage
         foreach ($page['entries'] as $i => $entry) {
             $resolved   = $this->entry($user, $entry, $page['subcommittees'], $page['members'], $subcommittee, $page['titles']);
             $entries[]  = $resolved['entry'];
-            $problems   = [...$problems, ...self::problems($i + 1, $resolved['entry'], $entry, $page['subcommittees'])];
+            $problems   = [...$problems, ...self::problems(
+                $i + 1,
+                $resolved['entry'],
+                $entry,
+                $page['subcommittees'],
+                $resolved['on_roster']
+            )];
             if ($resolved['confirm'] !== null) {
                 $confirm[] = $resolved['confirm'];
             }
@@ -349,6 +355,14 @@ final class RcfPage
         $resolved['member_name']   = $known !== null ? (string) $known['form_name'] : $typed;
         $resolved['new_title']     = self::oneOf(self::text((string) ($entry['new_title'] ?? '')), $titles);
         $resolved['previous_title'] = self::text((string) ($entry['previous_title'] ?? ''));
+        // The reason is the cell's NUMBER, `1` to `6`, and it is compared as
+        // the string the <select> posted. REMOVE_REASONS is keyed by those
+        // numbers, and PHP stores a numeric string key as an int, so
+        // array_keys() hands back ints — which a strict comparison against
+        // the posted "4" can never match. Phase 9 shipped exactly that, and
+        // every removal's reason was silently blanked on the way to the
+        // form and to the request until Phase 14.10 (spec-v2 §24.1). oneOf()
+        // now compares as strings; this is why.
         $resolved['remove_reason'] = self::oneOf(
             (string) ($entry['remove_reason'] ?? ''),
             array_keys(RosterChangeForm::REMOVE_REASONS)
@@ -405,8 +419,13 @@ final class RcfPage
         }
 
         return [
-            'entry'   => $resolved,
-            'confirm' => self::needsConfirming($resolved, $chosen)
+            'entry'     => $resolved,
+            // Whether the two member cells landed on somebody the caller can
+            // see, for problems() (Phase 14.10, spec-v2 §24.2): a number the
+            // roster did not answer, with no name typed beside it, is a row
+            // about nobody in particular and is refused rather than kept.
+            'on_roster' => $known !== null,
+            'confirm'   => self::needsConfirming($resolved, $chosen)
                 ? [
                     'member_number' => $resolved['member_number'],
                     'member_name'   => $resolved['member_name'],
@@ -456,12 +475,27 @@ final class RcfPage
      * 14.7). Nothing for a blank row. The RAW row is read too, so a title
      * that was typed and dropped is named rather than reported as missing.
      *
+     * Three more rules since Phase 14.10 (spec-v2 §24.2), each one a form
+     * that reached a Division Chairman with a member cell wrong and had to
+     * be retyped by hand: a filled row that names NOBODY — no number and no
+     * name — is refused; a bare NAME standing in the HLS&R NO. cell, beside
+     * a name in the name cell, is named back rather than printed in the
+     * number column of a form Rodeo Houston reads; and a NUMBER the roster
+     * the caller can see does not answer, with the name cell left blank, is
+     * refused with the two things it can mean, because "a number carries
+     * the roster's name" is the promise the screen made and this is the
+     * row it could not keep it on. `$onRoster` is entry()'s answer to that
+     * lookup — a dropped member, a purged one and one outside the caller's
+     * scope all read the same, deliberately: the roster they can see is the
+     * only roster this screen speaks for.
+     *
      * @param array<string, string> $resolved
      * @param array<string, string> $raw as submitted
      * @param array<int, array<string, mixed>> $subcommittees
+     * @param bool $onRoster whether the member cells landed on somebody the caller can see
      * @return array<int, string>
      */
-    public static function problems(int $row, array $resolved, array $raw, array $subcommittees): array
+    public static function problems(int $row, array $resolved, array $raw, array $subcommittees, bool $onRoster = false): array
     {
         if (RosterChangeForm::entryIsBlank($resolved)) {
             return [];
@@ -469,6 +503,24 @@ final class RcfPage
 
         $problems = [];
         $type     = $resolved['type'];
+        $number   = trim((string) ($resolved['member_number'] ?? ''));
+        $name     = trim((string) ($resolved['member_name'] ?? ''));
+
+        // Who the row is about (§24.2). A row with the two cells blank is a
+        // request about nobody; one with a name where the number belongs
+        // prints that name in the HLS&R NO. column; and a number nobody on
+        // the visible roster has, with no name beside it, cannot be filled
+        // in and is not left to travel as a bare number either.
+        if ($number === '' && $name === '') {
+            $problems[] = "Row {$row}: say who this is about — their member number under HLS&R no., "
+                . 'or, for somebody not on the roster yet, their name under Member name.';
+        } elseif ($number !== '' && !self::isNumberish($number)) {
+            $problems[] = "Row {$row}: \"{$number}\" under HLS&R no. is not a member number. "
+                . 'Put the number there, or leave it blank and put the name under Member name.';
+        } elseif ($number !== '' && $name === '' && !$onRoster) {
+            $problems[] = "Row {$row}: {$number} is not on the roster you can see, so there is no name to fill in. "
+                . 'Check the number, or type their name under Member name if they are not on the roster yet.';
+        }
 
         // A title is required where the form's own instructions put one: an
         // addition, a title change, and a team-and-title change (§21.5).
@@ -1096,10 +1148,20 @@ final class RcfPage
         return (int) min(RosterChangeForm::ROWS, $visible);
     }
 
-    /** A value that must be one of a fixed list, or nothing at all. */
+    /**
+     * A value that must be one of a fixed list, or nothing at all.
+     *
+     * Compared as STRINGS on both sides: what arrives is always a string,
+     * and a list keyed by numbers (REMOVE_REASONS) hands its keys back as
+     * ints, which a strict in_array() against "4" would never match. Strict
+     * rather than loose, still — `0 == "anything"` is the other way this
+     * goes wrong.
+     *
+     * @param array<int, int|string> $allowed
+     */
     private static function oneOf(string $value, array $allowed): string
     {
-        return in_array($value, $allowed, true) ? $value : '';
+        return in_array($value, array_map('strval', $allowed), true) ? $value : '';
     }
 
     /**

@@ -3066,3 +3066,109 @@ budget: the whole flow is a few dozen options.
 | V2-45 | Should a request routed to an account whose chain leads back to the Admin **come back to the Admin** to approve, rather than ending with the account before them? | No: the Admin asked, and §15.3's walk already says an account that has handled a request does not see it again. If the Admin wants to be the last hand, they route to themselves where they are drawn, or generate it as an Admin. |
 | V2-46 | Should the **account routed to** be able to see that it was routed on their own *Your requests* list, or be the requester instead of the Admin? | The Admin is the requester: it was their hand, and a request under somebody else's name that they did not make is the thing §23.1 set out to avoid. The approvals screen names the Admin and says *routed*. |
 | V2-47 | Should **Executive Officers** hold `route_rcf_entries`? | Not until asked; it is its own row so that it can be. |
+
+## 24. The member cells, and the reason that never arrived
+
+Phase 14.10. Three reports from a Division Chairman, after a round of real
+requests had reached him: *"When the officers created the RCF I had one that
+had 2 names on it, no member numbers. Then, another one had a member number,
+but no names on it. Also when I populated an RCF with a resignation on it,
+the drop code is not publishing. Every time I went to add it back in, it
+would not allow it to be added in so I just recreated the RCF on my
+computer, in an excel spreadsheet, like we did before starting to use the
+app."* The screen capture beside it was Approve RCF Requests on a phone: one
+request with no member at all — the Member cell holding nothing but the
+*rookie* chip — and one whose Member cell read one person's first and last
+name beside a second, different name in the monospace the number is drawn
+in: two names, and no number anywhere.
+
+### 24.1 The drop code
+
+A bug, and as old as Create Forms. `RosterChangeForm::REMOVE_REASONS` is
+keyed by the numbers the paper form prints, `'1'` to `'6'`. PHP stores a
+numeric string key as an int, so `array_keys()` hands back `1` to `6`; the
+`<select>` posts the string `"4"`; and `RcfPage::oneOf()` compared the two
+with `in_array(..., true)`, which never matched. Every removal's reason was
+therefore blanked between the grid and the resolved row — on the form's
+column I, on the request, on every list that prints *Removed — Member
+Resigned* — from Phase 9 to this one. The grid re-drew the `<select>` from
+the raw POST, so the reason looked kept on the screen that refused or held
+the form, and vanished only once the form or the request existed; which is
+exactly "it is not publishing" and "it would not allow it to be added back
+in". Nothing in the test suite had posted a valid reason through
+`formFromInput()`: the sheet test wrote `'4'` straight into an entry, and
+the resolution test posted `'99'` and asserted it was dropped.
+
+`oneOf()` compares as strings on both sides now — strict still, because
+`0 == "anything"` is the other way this goes wrong — and a test posts each
+of the six through `formFromInput()` and reads it back out, and one more
+reads *Removed — Member Resigned* off the resolved row. Nothing kept
+changes: a form or a request written before this carries the blank it was
+given, and the officer who retyped the form in Excel has the only copy of
+that reason.
+
+### 24.2 Who the row is about
+
+The other two were rows the screen accepted and should not have. §19.1 made
+the member two cells, number and name, with the number deciding, and
+`RcfPage::entry()` kept that promise where it could: a number the caller can
+see carries the roster's name; a name alone picks off the list or goes on as
+a newcomer's. Three shapes fell through it, each of them the report:
+
+- **A filled row with neither cell.** `problems()` asked for a title and a
+  team and never for a person, so a row with a type, a tick and a title was
+  a request about nobody — the first card in the capture.
+- **A name in `HLS&R no.` beside a name in `Member name`.** `memberCells()`
+  treated a bare name in the number cell as the name when the name cell was
+  empty, and otherwise kept it *as the number*, on the reasoning that
+  dropping it loses what somebody wrote. It then printed that name in the
+  number column of a form Rodeo Houston reads — the second card, two names
+  and no number. Keeping the text was right; keeping it silently was not.
+- **A number the visible roster does not answer, with no name typed.**
+  `memberInScope()` is scoped on purpose, and the row went on with the bare
+  number, because the officer "typed it". But the screen had told them the
+  number would carry the roster's name, so they left the name blank — and a
+  member who resigned and was dropped by the next import, or one on a team
+  outside a Vice Chairman's one-team scope, is exactly who a removal is
+  about. The number went up the chain with nothing beside it.
+
+All three are now refused, by row and in words, through the same
+`problems()` both grid screens already hold a form on (§21.2, §21.5) and
+`RcfEntries::submit()` asks again before it writes. The sentences name the
+cell and the two things the officer can do:
+
+| Shape | Refused with |
+| --- | --- |
+| Neither cell | *Row 1: say who this is about — their member number under HLS&R no., or, for somebody not on the roster yet, their name under Member name.* |
+| A name where the number belongs, and a name beside it | *Row 2: "Kristen Sample" under HLS&R no. is not a member number. Put the number there, or leave it blank and put the name under Member name.* |
+| A number nobody visible has, no name | *Row 3: 1234567 is not on the roster you can see, so there is no name to fill in. Check the number, or type their name under Member name if they are not on the roster yet.* |
+
+What still goes on as typed, deliberately: a name alone in either cell (a
+newcomer, or an officer who typed into the first cell they saw), and a
+number with a name beside it, whether or not the roster answers (a transfer
+from another committee, or a member the caller cannot see and has named).
+`entry()` reports whether the lookup landed (`on_roster`) and
+`formFromInput()` hands it to `problems()`; the pure rule is tested without
+a database and the round trip with one, against a Vice Chairman whose
+one-team scope does not reach the number she typed.
+
+### 24.3 What it never does
+
+- Widen `memberInScope()`. A dropped member, a purged one and one outside the
+  caller's scope all read the same — *not on the roster you can see* — and
+  the officer types the name. The roster they can see is the only roster
+  this screen speaks for.
+- Change a kept form, a kept line or a request already in the chain. The
+  requests in the capture stand as they were written; their approver returns
+  them with a note, and the officer asks again under the new rules.
+- Touch `memberCells()`, `parseMember()` or `matchMember()`. The forgiving
+  reading is kept; what changed is that one of its outcomes is now named
+  instead of printed.
+
+### 24.4 Open items raised
+
+| # | Question | Assumption today |
+| --- | --- | --- |
+| V2-48 | Should the number cell be **numeric-only on a phone** (`inputmode`), so a name cannot be typed into it at all? | No: §19.1 lets a name typed into the number cell find the number through the list's labels, and that is how an officer who knows a name and not a number works. The refusal names the cell instead. |
+| V2-49 | Should a number the roster does not answer be **looked up committee-wide**, name filled in, for a removal of somebody who has already been dropped? | Not yet: it would show a Vice Chairman a name outside her scope. The officer who is removing them knows the name. |
+| V2-50 | Should the two existing requests in the capture be **corrected in place** by an Admin? | No: a request is a record (§15). Return and resubmit. |

@@ -677,7 +677,20 @@ typed. Tracking joins on the number and never a name, and a test reads
 columns, never the preferred name, and it is what the grid fills in, the
 name list offers, and a kept line carries; a name typed forwards still
 picks. The officer's own name on `G4` stays `First Last, Title`, and a form
-kept before the change keeps what it printed.
+kept before the change keeps what it printed. **The two cells are refused
+in words where the promise cannot be kept** (Phase 14.10, spec-v2 §24.2),
+by `RcfPage::problems()` on both grid screens: a filled row with neither
+cell is a request about nobody; a bare name standing in `HLS&R no.` beside
+a name in `Member name` is named back rather than printed in the number
+column; and a number the roster the caller can see does not answer, with
+the name cell blank, is refused with the two things it can mean, because
+"a number carries the roster's name" is the promise the screen makes and
+that is the row it cannot keep it on. A dropped member, a purged one and
+one outside the caller's scope all read the same way. **And the remove
+reason survives** (§24.1): `REMOVE_REASONS` is keyed by its numbers, PHP
+stores those keys as ints, and a strict comparison against the posted
+`"4"` blanked every removal's reason from Phase 9 to Phase 14.10;
+`RcfPage::oneOf()` compares as strings, and a test posts all six.
 
 **A line says which team it is about** (Phase 14.7, spec-v2 §21). Four
 rules hang off the grid's cells, and `RcfPage::formFromInput()` returns
@@ -892,6 +905,7 @@ Each phase ends shippable. `docs/spec-v1.md` carries the detail through 8.7,
 | **14.7 · The team on every line, and four rules the form implied** | Every list of RCF lines and requests carries a **Team** column — the form's (an addition's destination, or the heading's team) first, the roster's second with a note saying so, from one `RcfTracking::teamFor()`; an addition's NEW SUB-COMMITTEE is the team they will join, filled from a team heading and required under a division one; a row naming no team is held for a **second look** that shows what the roster says and takes a key for exactly those rows (no script: a server round trip); INTERVIEW REQUIRED OR SPONSORED BY is a Division Vice Chairman's cell and above, disabled and dropped for everybody else, read off the title's breadth (`User::$title`); CHANGE/ADD TITLE is a `<select>` of the roster's titles and the export's spellings, required on an addition and a title change | A Division Chairman reads which team every request is about without opening a card, a request cannot carry a misspelled title or an addition with nowhere to go, and a forgotten team change is caught before it is a request |
 | **14.8 · The email log, and the people a team is waiting for** | `email_log` (`015_email_log.sql`) written by the Mailer on every attempt — purpose, reason, recipient, subject, transport, outcome and the interlock or error — and `/email-log` (Admin, on `view_audit_log`, read-only) to read it; and **ghost rows** on View My Roster and My Roster Status whenever the screen is a team view: every RCF addition the roster has not yet answered, from a kept form's line or a request in the chain, dashed and chipped *Pending RCF*, counted nowhere | An Admin answers "did Bob get the email" from a screen, and a Captain sees the recruit whose RCF went in last month beside the team they are joining, marked as not yet on the HLSR roster |
 | **14.9 · Routed by an Admin** | `route_rcf_entries` (Admin / Everywhere, its own row) and **Route to** on Create RCF Requests: an Admin's grid written pending with a chosen account in the approval flow — grouped as the Admin themselves where drawn, the chain for the loaded sub-committee, and the rest of the flow — and carried up that account's chain by the same approve; its own audit verb, its own notice wording, the Admin still the requester | An Admin files a Captain's emailed resignation under their own name and the team's Vice Chairman, Division Vice Chairman and Division Chairman still sign it off in turn, without anybody being signed in as |
+| **14.10 · The member cells, and the reason that never arrived** | Three refusals on both grid screens, by row and in words: a filled row about nobody, a name standing in `HLS&R no.` beside a name in `Member name`, and a number the visible roster does not answer with no name typed; and the **remove reason** kept — it had been blanked on every removal since Phase 9 by a string-against-int comparison — on the form, on the request and on every list | A Division Chairman never again receives a form with two names and no number, a number and no name, or a resignation with no reason, and the officer learns which row and why before it goes anywhere |
 | **10.x · v2** | Recruiting and retention automation; multi-year contact history (OI-12) | see `docs/spec-v2.md` |
 
 Phases 4 and 5 are the product. Everything before them is plumbing and
