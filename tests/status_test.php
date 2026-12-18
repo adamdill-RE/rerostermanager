@@ -26,6 +26,7 @@ use Rerm\Auth\User;
 use Rerm\Roster\ContactOutcome;
 use Rerm\Roster\LogContact;
 use Rerm\Roster\Metric;
+use Rerm\Roster\MetricGroup;
 use Rerm\Roster\MetricStatus;
 use Rerm\Roster\RosterPage;
 use Rerm\Roster\StatusPage;
@@ -442,6 +443,19 @@ function st_officer2(): User
     );
 }
 
+/**
+ * The requirements in effect for the fixture's show year (Phase 15): the
+ * fixture writes the four Primary ones, so the three Other ones are not in
+ * effect and every figure is over the four — which is Scoring's rule, and
+ * the tests below read the list from it rather than assuming four.
+ *
+ * @return array<int, Metric>
+ */
+function st_scored(): array
+{
+    return Rerm\Roster\Scoring::forYear(st_pdo(), (int) st_fixture()['year'])->metrics();
+}
+
 /** @param array<string, mixed> $input @return array<string, mixed> */
 function st_page(User $user, array $input = []): array
 {
@@ -521,9 +535,23 @@ test('the banner and every card match the transcribed expectations exactly', fun
         assertSame($counts['complete'], $dash['cards'][$metric]['complete']);
         // Outstanding is EVERY effective status except Complete (decided 4):
         // Reported Complete and Member Handling still count, and so does
-        // Not reported, so nobody vanishes from the working set.
-        assertSame($expected['total'] - $counts['complete'], $dash['cards'][$metric]['outstanding']);
+        // Not reported, so nobody vanishes from the working set. A
+        // requirement not in effect (Phase 15) has no outstanding at all.
+        assertSame(
+            $dash['cards'][$metric]['in_effect'] ? $expected['total'] - $counts['complete'] : 0,
+            $dash['cards'][$metric]['outstanding']
+        );
     }
+
+    // The fixture reports the four Primary requirements and none of the
+    // Other three, so that is what is in effect, and what the cards say.
+    foreach (Metric::scored() as $metric) {
+        assertSame($metric->group() === Rerm\Roster\MetricGroup::Primary, $dash['cards'][$metric->value]['in_effect'], $metric->value);
+    }
+    assertSame(4, $dash['groups']['primary']['in_effect']);
+    assertSame(0, $dash['groups']['other']['in_effect']);
+    assertSame($expected['fully'], $dash['groups']['primary']['fully'], 'with only Primary in effect, its figure is Fully Complete');
+    assertSame(0, $dash['groups']['other']['fully'], 'nothing in effect is nobody\'s achievement');
 });
 
 test('the cards are exactly the four scored metrics — harassment training is not among them', function (): void {
@@ -584,7 +612,7 @@ test('every card figure equals the list filtered to that status — two scopes, 
                     $complete++;
                 }
             }
-            if ($complete === 4) {
+            if ($complete === count(st_scored())) {
                 $fully++;
                 assertSame(true, $row['fully']);
             }
@@ -644,6 +672,107 @@ test('the default filter is outstanding-on-any: the fully complete appear only o
     // outstanding until Rodeo Houston's roster confirms Y (decided 4).
     assertTrue(in_array($fixture['members']['claimed']['number'],
         array_map(static fn (array $r): string => (string) $r['member_number'], $default['rows']), true));
+});
+
+test('open= narrows the list to the members open on one requirement, and equals that card\'s outstanding', function (): void {
+    // Phase 15 (spec-v2 §25.5): the filter buttons under the cards. The
+    // list is exactly the people the card counted, the cards themselves are
+    // untouched by it, and the figure on the button is the card's.
+    $fixture = st_fixture();
+    $officer = st_officer1();
+
+    $plain = st_page($officer, ['mode' => 'team']);
+    assertSame(null, $plain['open']);
+    assertSame('', $plain['open_label']);
+
+    foreach (st_scored() as $metric) {
+        $result = st_page($officer, ['mode' => 'team', 'open' => $metric->value]);
+        assertSame($metric->value, $result['open']);
+        assertSame($metric->label(), $result['open_label']);
+        assertSame('outstanding', $result['show'], 'a requirement filter is always the working set');
+
+        $rows     = st_all_rows($officer, ['mode' => 'team', 'open' => $metric->value]);
+        $expected = array_filter(
+            st_all_rows($officer, ['mode' => 'team', 'show' => 'all']),
+            static fn (array $r): bool => $r['statuses'][$metric->value] !== MetricStatus::Complete
+        );
+        assertSame(
+            array_values(array_map(static fn (array $r): string => (string) $r['member_number'], $expected)),
+            array_map(static fn (array $r): string => (string) $r['member_number'], $rows),
+            "{$metric->value}: the list is the people open on it, in the call order"
+        );
+        assertSame($result['total'], (int) $result['dashboard']['cards'][$metric->value]['outstanding'],
+            "{$metric->value}: the count is the card's");
+        assertSame($plain['dashboard'], $result['dashboard'], 'the cards describe the view, not the filter');
+    }
+
+    // Committee dues: 'mixed' and 'fully' are Complete on it, everyone else
+    // on the team is open — 9 of 11.
+    $dues = st_page($officer, ['mode' => 'team', 'open' => 'committee_dues']);
+    assertSame(9, $dues['total']);
+    $numbers = array_map(static fn (array $r): string => (string) $r['member_number'], $dues['rows']);
+    assertTrue(!in_array($fixture['members']['mixed']['number'], $numbers, true));
+    assertTrue(in_array($fixture['members']['claimed']['number'], $numbers, true), 'claimed is still open until HLSR says Y');
+    assertTrue(in_array($fixture['members']['norow']['number'], $numbers, true), 'no row at all is Not reported, and open');
+});
+
+test('open= takes a group, is ignored for a requirement not in effect, and never widens the list', function (): void {
+    $fixture = st_fixture();
+    $officer = st_officer1();
+
+    // The fixture reports the four Primary requirements and none of the
+    // Other three, so Other is not in effect and neither is any of its
+    // requirements.
+    assertSame(MetricGroup::Primary->metrics(), st_scored());
+
+    $primary = st_page($officer, ['mode' => 'team', 'open' => 'primary']);
+    assertSame('primary', $primary['open']);
+    assertSame('Primary Compliance Items', $primary['open_label']);
+    assertSame(10, $primary['total'], 'everyone but fully is open on something Primary');
+
+    foreach (['other', 'handbook_acknowledged', 'code_of_conduct', 'nonsense', ''] as $raw) {
+        $result = st_page($officer, ['mode' => 'team', 'show' => 'all', 'open' => $raw]);
+        assertSame(null, $result['open'], "'{$raw}' is no filter here");
+        assertSame(11, $result['total'], "'{$raw}' leaves the list as it was");
+    }
+
+    // The group bands: Primary has a figure, Other says it is not in effect.
+    $groups = $primary['dashboard']['groups'];
+    assertSame(4, $groups['primary']['in_effect'], 'four of the four reported');
+    assertSame(4, $groups['primary']['of']);
+    assertSame(1, $groups['primary']['fully'], 'one member complete on all four');
+    assertSame(10, $groups['primary']['outstanding']);
+    assertSame(0, $groups['other']['in_effect'], 'none of the three reported');
+    assertSame(3, $groups['other']['of']);
+    assertSame(0, $groups['other']['fully']);
+    assertSame(0, $groups['other']['outstanding'], 'nobody is outstanding on a group nobody is reported on');
+
+    // The filter narrows within the scope; it cannot reach the outsider.
+    $numbers = array_map(static fn (array $r): string => (string) $r['member_number'], st_all_rows($officer, ['mode' => 'team', 'open' => 'primary']));
+    assertTrue(!in_array($fixture['members']['outsider']['number'], $numbers, true));
+});
+
+test('the filter rides on every link of the screen, the button in force is marked, and the sheet carries it home', function (): void {
+    $target = st_fixture()['members']['opena'];
+    $html   = st_render(['mode' => 'team', 'open' => 'indemnity', 'log' => (string) $target['id']]);
+
+    assertTrue(str_contains($html, '<nav class="toggle filters" aria-label="Open on which requirement">'));
+    assertSame(1, preg_match('/<a href="[^"]*open=indemnity[^"]*"\s+title="Indemnity" class="current" aria-current="page">Indemnity/', $html),
+        'the button for the requirement in force is the current one');
+    assertSame(1, preg_match('/<a href="[^"]*open=hlsr_dues[^"]*"\s+title="HLSR Dues">HLSR/', $html), 'the others are plain links');
+    assertSame(1, substr_count($html, 'aria-label="Open on which requirement"'), 'one row of buttons');
+
+    // Four requirements in effect, four buttons and Any.
+    assertSame(5, preg_match_all('/<a href="[^"]*"(?:\s+title="[^"]*")?(?: class="current" aria-current="page")?>(?:Any requirement|HLSR|Committee|Indemnity|Bg Check)\s/', $html));
+    assertTrue(!str_contains($html, '>Handbook\n'), 'no button for a requirement nobody is reported on');
+
+    assertTrue(str_contains($html, '<h2 id="list">'), 'the list heading');
+    assertTrue(str_contains($html, 'Open on Indemnity'), 'and it names the requirement');
+
+    // The state carried by the sheet and the page links holds the filter.
+    assertSame(1, preg_match('/name="return" value="[^"]*open=indemnity/', $html),
+        'the log sheet brings the officer back to the filtered list');
+    assertTrue(str_contains($html, '<input type="hidden" name="open" value="indemnity">'), 'the search form keeps it too');
 });
 
 test('the top of the list is the next call to make: never contacted first, then oldest first', function (): void {
@@ -712,7 +841,7 @@ test('the happy path: a call is logged and Open/No Contact becomes Contacted', f
     $rows = st_all_rows(st_officer1(), ['mode' => 'team']);
     foreach ($rows as $row) {
         if ($row['member_number'] === $target['number']) {
-            foreach (Metric::scored() as $metric) {
+            foreach (st_scored() as $metric) {
                 assertSame(MetricStatus::Contacted, $row['statuses'][$metric->value]);
             }
 
@@ -969,13 +1098,17 @@ test('the outcome table, transcribed: one word for what the member actually said
         'said they are on it, no log' => [[$h, $o, $o, $o], false, ContactOutcome::Handling, 1, 4],
     ];
 
+    // Four statuses, so four requirements in effect (Phase 15): the Scoring
+    // says which the word is over, exactly as every screen hands it one.
+    $four = Rerm\Roster\Scoring::of(Rerm\Roster\MetricGroup::Primary->metrics());
+
     foreach ($cases as $why => [$statuses, $contacted, $outcome, $at, $open]) {
         $map = [];
-        foreach (Metric::scored() as $i => $metric) {
+        foreach ($four->metrics() as $i => $metric) {
             $map[$metric->value] = $statuses[$i];
         }
 
-        $got = ContactOutcome::summarise($map, $contacted);
+        $got = ContactOutcome::summarise($map, $contacted, $four);
 
         assertSame($outcome, $got['outcome'], $why);
         assertSame($at, $got['at'], $why . ' — how many sit at that word');
@@ -988,7 +1121,8 @@ test('every combination obeys the rules, not just the twelve written down', func
     // table above says what the interesting ones ARE; this says what none of
     // them may be.
     $all     = MetricStatus::cases();
-    $scored  = Metric::scored();
+    $four    = Rerm\Roster\Scoring::of(Rerm\Roster\MetricGroup::Primary->metrics());
+    $scored  = $four->metrics();
     $counted = 0;
 
     foreach ($all as $a) {
@@ -1001,7 +1135,7 @@ test('every combination obeys the rules, not just the twelve written down', func
                             $map[$scored[$i]->value] = $status;
                         }
 
-                        $got     = ContactOutcome::summarise($map, $contacted);
+                        $got     = ContactOutcome::summarise($map, $contacted, $four);
                         $outcome = $got['outcome'];
                         $counted++;
 
@@ -1257,6 +1391,10 @@ test('a search narrows the list AND the cards to the members it matches', functi
     // Every card describes exactly that one person: spec 7.1's rule that a
     // figure equals the list filtered to it has to survive a search too.
     foreach ($result['dashboard']['cards'] as $metric => $card) {
+        if (!$card['in_effect']) {
+            assertSame(0, $card['outstanding'], "{$metric} is not in effect, so nobody is outstanding on it");
+            continue;
+        }
         assertSame(1, $card['complete'] + $card['outstanding'], "{$metric} counts one member");
     }
     assertSame(1, $result['dashboard']['cards']['hlsr_dues']['complete'], 'HLSR Y');
@@ -1448,7 +1586,7 @@ test('one answer for everything open applies to every open requirement, and a pe
         'progress_all' => 'in_progress',
     ]);
     assertSame('logged', $result['outcome']);
-    assertSame(4, $result['progress_changes'], 'all four open requirements took the answer');
+    assertSame(4, $result['progress_changes'], 'all four open requirements in effect took the answer');
 
     $read = st_pdo()->prepare('SELECT metric, progress FROM member_metric WHERE member_id = :m AND show_year_id = :y');
     $read->execute([':m' => $target['id'], ':y' => $fixture['year']]);
@@ -1456,9 +1594,12 @@ test('one answer for everything open applies to every open requirement, and a pe
     foreach ($read->fetchAll() as $row) {
         $progress[(string) $row['metric']] = (string) $row['progress'];
     }
-    foreach (Metric::scored() as $metric) {
+    foreach (st_scored() as $metric) {
         assertSame('in_progress', $progress[$metric->value], $metric->value);
     }
+    // A requirement not in effect (Phase 15) took nothing: no export has
+    // reported it, so "everything open" does not reach it.
+    assertTrue(!isset($progress[Metric::HandbookAcknowledged->value]), 'no row was written for a requirement nobody is reported on');
 
     // The per-metric select wins where one was chosen; the rest take the answer.
     $result = st_log(st_officer1(), [

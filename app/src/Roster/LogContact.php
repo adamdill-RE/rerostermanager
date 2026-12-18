@@ -137,8 +137,8 @@ final class LogContact
         }
 
         // ONE ANSWER FOR EVERYTHING OPEN (Phase 10.4, spec-v2 §9.2). A member
-        // outstanding on all four who says "I'll sort it all this week" is
-        // one answer, not four selections; `progress_all` applies it to every
+        // outstanding on everything who says "I'll sort it all this week" is
+        // one answer, not seven selections; `progress_all` applies it to every
         // scored metric the roster still shows unmet, and a per-metric choice
         // above wins where one was made. Open is what the cards call it:
         // everything but imported Y, a member no import has covered included.
@@ -155,7 +155,10 @@ final class LogContact
             foreach ($imported->fetchAll() as $row) {
                 $importedBy[(string) $row['metric']] = (string) $row['imported_value'];
             }
-            foreach (Metric::scored() as $metric) {
+            // Only the requirements in effect (Phase 15, Scoring): one that
+            // no export has reported yet is not open for anybody, and an
+            // answer about "everything" must not stamp a status on it.
+            foreach (Scoring::forYear($this->pdo, $showYearId)->metrics() as $metric) {
                 if (isset($changes[$metric->value]) || ($importedBy[$metric->value] ?? 'unknown') === 'Y') {
                     continue;
                 }

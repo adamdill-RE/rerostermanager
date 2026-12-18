@@ -68,6 +68,12 @@ final class StatusPage
     /** The toggle values the URL may spell. Anything else is the default. */
     private const MODES = ['mine', 'team'];
 
+    /**
+     * The `open=` filter's two group spellings (Phase 15, spec-v2 §25.5);
+     * the other values it may take are the scored metrics' own, in effect.
+     */
+    private const OPEN_GROUPS = ['primary', 'other'];
+
     public function __construct(
         private readonly PDO $pdo,
         private readonly int $pageSizeDefault,
@@ -289,7 +295,17 @@ final class StatusPage
 
         // ------------------------------------------------------------------
         // The one derivation pass. Cards and list both come out of it.
+        //
+        // SEVEN REQUIREMENTS IN TWO GROUPS, COUNTED WHERE THEY ARE IN EFFECT
+        // (Phase 15, spec-v2 §25). Every scored metric gets a status and a
+        // card; Scoring says which of them count this show year — the ones
+        // Rodeo Houston has reported for anyone — and Fully Complete, the
+        // two group figures and every outstanding count are taken over
+        // those. A card for a requirement not in effect is still drawn,
+        // marked, so the omission is visible rather than silent.
         // ------------------------------------------------------------------
+
+        $scoring = Scoring::forYear($this->pdo, $showYearId);
 
         $cards = [];
         foreach (Metric::scored() as $metric) {
@@ -297,7 +313,23 @@ final class StatusPage
             foreach (MetricStatus::cases() as $status) {
                 $counts[$status->value] = 0;
             }
-            $cards[$metric->value] = ['label' => $metric->label(), 'statuses' => $counts];
+            $cards[$metric->value] = [
+                'label'     => $metric->label(),
+                'group'     => $metric->group()?->value,
+                'in_effect' => $scoring->has($metric),
+                'statuses'  => $counts,
+            ];
+        }
+
+        $groups = [];
+        foreach (MetricGroup::cases() as $group) {
+            $groups[$group->value] = [
+                'label'     => $group->label(),
+                'metrics'   => array_map(static fn (Metric $m): string => $m->value, $scoring->inGroup($group)),
+                'in_effect' => count($scoring->inGroup($group)),
+                'of'        => count($group->metrics()),
+                'fully'     => 0,
+            ];
         }
 
         $total         = count($members);
@@ -309,7 +341,6 @@ final class StatusPage
             $contacted = isset($lastContact[$id]);
 
             $statuses = [];
-            $complete = 0;
             foreach (Metric::scored() as $metric) {
                 $values = $metrics[$id][$metric->value] ?? null;
                 // No metric row means no import has covered this member here:
@@ -322,14 +353,16 @@ final class StatusPage
                 );
                 $statuses[$metric->value] = $status;
                 $cards[$metric->value]['statuses'][$status->value]++;
-                if ($status === MetricStatus::Complete) {
-                    $complete++;
-                }
             }
 
-            $isFully = $complete === count(Metric::scored());
+            $isFully = $scoring->fully($statuses);
             if ($isFully) {
                 $fullyComplete++;
+            }
+            foreach (MetricGroup::cases() as $group) {
+                if ($scoring->fully($statuses, $group)) {
+                    $groups[$group->value]['fully']++;
+                }
             }
 
             $candidates[] = [
@@ -347,8 +380,12 @@ final class StatusPage
             // Outstanding is EVERY effective status except Complete
             // (decided 4): Reported Complete and Member Handling still count
             // until Rodeo Houston's roster confirms Y, and Not reported
-            // counts so nobody vanishes.
-            $cards[$metricKey]['outstanding'] = $total - $completeCount;
+            // counts so nobody vanishes. A requirement not in effect has no
+            // outstanding at all: nobody can be chased on it.
+            $cards[$metricKey]['outstanding'] = $card['in_effect'] ? $total - $completeCount : 0;
+        }
+        foreach ($groups as $groupKey => $group) {
+            $groups[$groupKey]['outstanding'] = $group['in_effect'] > 0 ? $total - $group['fully'] : 0;
         }
 
         // ------------------------------------------------------------------
@@ -356,13 +393,44 @@ final class StatusPage
         // always the next call to make — never contacted first (their sort
         // key is the empty string, before every datetime), then oldest
         // contact first, with a stable name-and-id tiebreak.
+        //
+        // `open=` NARROWS IT TO ONE REQUIREMENT, OR ONE GROUP (Phase 15,
+        // spec-v2 §25.5): the filter buttons under the cards. It is a list
+        // filter and never a card filter — the figures above still describe
+        // everyone in the view, so a Captain reads "12 open on indemnity"
+        // and the list below is exactly those twelve. A value naming a
+        // requirement not in effect, or anything else, is ignored: nobody
+        // is open on a requirement nobody is reported on.
         // ------------------------------------------------------------------
 
         $show = is_string($input['show'] ?? null) && in_array($input['show'], self::SHOWS, true)
             ? $input['show']
             : 'outstanding';
 
-        if ($show === 'outstanding') {
+        $openRaw    = is_string($input['open'] ?? null) ? $input['open'] : '';
+        $openGroup  = in_array($openRaw, self::OPEN_GROUPS, true) ? MetricGroup::from($openRaw) : null;
+        $openMetric = $openGroup === null ? Metric::tryFrom($openRaw) : null;
+        if ($openMetric !== null && !$scoring->has($openMetric)) {
+            $openMetric = null;
+        }
+        if ($openGroup !== null && $scoring->inGroup($openGroup) === []) {
+            $openGroup = null;
+        }
+        $open = $openMetric?->value ?? $openGroup?->value;
+
+        if ($openMetric !== null) {
+            $candidates = array_values(array_filter(
+                $candidates,
+                static fn (array $c): bool => $c['statuses'][$openMetric->value] !== MetricStatus::Complete
+            ));
+            $show = 'outstanding';
+        } elseif ($openGroup !== null) {
+            $candidates = array_values(array_filter(
+                $candidates,
+                static fn (array $c): bool => !$scoring->fully($c['statuses'], $openGroup)
+            ));
+            $show = 'outstanding';
+        } elseif ($show === 'outstanding') {
             $candidates = array_values(array_filter(
                 $candidates,
                 static fn (array $c): bool => !$c['fully']
@@ -413,15 +481,25 @@ final class StatusPage
             'mode'            => $mode,
             'has_assignments' => $hasAssignments,
             'show'            => $show,
+            // Which requirements count this show year (Phase 15), for every
+            // headline, card, chip cell and filter button the view draws.
+            'scoring'         => $scoring,
+            // The `open=` filter as applied: a metric value, a group value,
+            // or null for the default working set.
+            'open'            => $open,
+            'open_label'      => $openMetric?->label() ?? $openGroup?->label() ?? '',
             'dashboard'       => [
                 'total'          => $total,
                 'fully_complete' => $fullyComplete,
                 'cards'          => $cards,
+                // Per group (Phase 15): members complete on every requirement
+                // of the group in effect, and how many of the group count.
+                'groups'         => $groups,
                 // What the last import did for exactly these people (Phase
                 // 10.5): the same WHERE the cards were counted through.
                 'since'          => $this->since($where, $bind),
             ],
-            'rows'         => $this->detailRows($pageCandidates, $showYearId),
+            'rows'         => $this->detailRows($pageCandidates, $showYearId, $scoring),
             'total'        => $listTotal,
             'page'         => $page,
             'pages'        => $pages,
@@ -550,7 +628,7 @@ final class StatusPage
      * @param array<int, array<string, mixed>> $candidates
      * @return array<int, array<string, mixed>>
      */
-    private function detailRows(array $candidates, int $showYearId): array
+    private function detailRows(array $candidates, int $showYearId, Scoring $scoring): array
     {
         if ($candidates === []) {
             return [];
@@ -627,7 +705,8 @@ final class StatusPage
                 // word cannot disagree with the chips beside it.
                 'outcome'      => ContactOutcome::summarise(
                     $candidate['statuses'],
-                    $history !== []
+                    $history !== [],
+                    $scoring
                 ),
             ];
         }

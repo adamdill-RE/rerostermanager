@@ -458,13 +458,15 @@ test('effective level is granted_level, falling back to the title level', functi
     }
 });
 
-test('the metric enum carries the four scored metrics and harassment training', function (): void {
+test('the metric enum carries the seven scored metrics and harassment training', function (): void {
     $type = (string) schema_pdo()->query(
         'SELECT COLUMN_TYPE FROM information_schema.COLUMNS '
         . "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'member_metric' AND COLUMN_NAME = 'metric'"
     )->fetchColumn();
 
-    foreach (['hlsr_dues', 'committee_dues', 'indemnity', 'background_check', 'harassment_training'] as $metric) {
+    // Phase 15 (spec-v2 §25) added the three Other Compliance Items in 016.
+    foreach (['hlsr_dues', 'committee_dues', 'indemnity', 'background_check', 'harassment_training',
+        'legal_name_verified', 'code_of_conduct', 'handbook_acknowledged'] as $metric) {
         assertTrue(str_contains($type, "'{$metric}'"), "member_metric.metric has no {$metric}");
     }
 

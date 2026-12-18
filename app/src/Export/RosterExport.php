@@ -307,7 +307,7 @@ final class RosterExport
                 HeaderMap::FIRST_NAME          => (string) $member['first_name'],
                 HeaderMap::LAST_NAME           => (string) $member['last_name'],
                 HeaderMap::PREFERRED_NAME      => (string) $member['preferred_name'],
-                HeaderMap::LEGAL_NAME_VERIFIED => $flag($member['legal_name_verified']),
+                HeaderMap::LEGAL_NAME_VERIFIED => $imported(Metric::LegalNameVerified->value),
                 HeaderMap::SUBCOMMITTEE_1      => (string) ($member['team_name'] ?? ''),
 
                 // Spec 5.1a rule 2: the placeholder division writes back as
@@ -329,6 +329,8 @@ final class RosterExport
                 HeaderMap::SHOW_DUES           => $imported(Metric::HlsrDues->value),
                 HeaderMap::COMMITTEE_DUES      => $imported(Metric::CommitteeDues->value),
                 HeaderMap::INDEMNITY           => $imported(Metric::Indemnity->value),
+                HeaderMap::CODE_OF_CONDUCT     => $imported(Metric::CodeOfConduct->value),
+                HeaderMap::HANDBOOK_ACKNOWLEDGED => $imported(Metric::HandbookAcknowledged->value),
                 HeaderMap::BACKGROUND_CHECK    => $imported(Metric::BackgroundCheck->value),
                 HeaderMap::HARASSMENT_TRAINING => $imported(Metric::HarassmentTraining->value),
 

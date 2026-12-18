@@ -7,7 +7,7 @@ namespace Rerm\Import;
 /**
  * The export's header row, matched BY NAME and never by position (spec 6.1).
  *
- * Rodeo Houston's file has 33 columns today. Position matching would work
+ * Rodeo Houston's file has 34 columns today (33 before the 2026-27 export). Position matching would work
  * until the day one is inserted, at which point every column after it reads
  * the value beside it — `Show Dues` becomes `Committee Dues`, addresses become
  * cities — and nothing throws. A roster imported that way looks plausible and
@@ -24,7 +24,7 @@ namespace Rerm\Import;
  */
 final class HeaderMap
 {
-    // The 33 columns of the observed export (docs/data-findings.md 1). Named
+    // The columns of the observed exports (docs/data-findings.md 1 and 11). Named
     // constants so no header string is typed twice anywhere in the import, and
     // so a rename is one edit rather than a search.
     public const TITLE                = 'Title';
@@ -49,6 +49,13 @@ final class HeaderMap
     public const SHOW_DUES            = 'Show Dues';
     public const COMMITTEE_DUES       = 'Committee Dues';
     public const INDEMNITY            = 'Indemnity';
+    // The 2026-27 export (docs/data-findings.md 11) carries this between
+    // Indemnity and Background Check Completed. Scored (Phase 15).
+    public const CODE_OF_CONDUCT      = 'Code of Conduct';
+    // Not in any export yet. Named here so the day Rodeo Houston adds the
+    // column it is read and scored with no code change; the spelling is
+    // the committee's and must be checked against the file when it comes.
+    public const HANDBOOK_ACKNOWLEDGED = 'Handbook Acknowledged';
     public const BACKGROUND_CHECK     = 'Background Check Completed';
     public const HARASSMENT_TRAINING  = 'Harassment prevention training';
     public const ROOKIE               = 'Rookie';
@@ -92,6 +99,7 @@ final class HeaderMap
         self::ADDRESS, self::CITY, self::STATE, self::ZIP,
         self::PHONE, self::PHONE_TYPE, self::EMAIL,
         self::SHOW_DUES, self::COMMITTEE_DUES, self::INDEMNITY,
+        self::CODE_OF_CONDUCT, self::HANDBOOK_ACKNOWLEDGED,
         self::BACKGROUND_CHECK, self::HARASSMENT_TRAINING,
         self::ROOKIE, self::BADGE_RELEASED, self::BADGE_RELEASED_DATE,
         self::BADGE_ISSUE_DATE, self::BADGE_PICKUP_PERSON,
@@ -134,6 +142,7 @@ final class HeaderMap
         self::ADDRESS, self::CITY, self::STATE, self::ZIP,
         self::PHONE, self::PHONE_TYPE, self::EMAIL,
         self::SHOW_DUES, self::COMMITTEE_DUES, self::INDEMNITY,
+        self::CODE_OF_CONDUCT, self::HANDBOOK_ACKNOWLEDGED,
         self::BACKGROUND_CHECK, self::HARASSMENT_TRAINING,
         self::ROOKIE, self::BADGE_RELEASED, self::BADGE_RELEASED_DATE,
         self::BADGE_ISSUE_DATE, self::BADGE_PICKUP_PERSON,

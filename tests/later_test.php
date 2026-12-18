@@ -407,10 +407,13 @@ test('per requirement, the count is the people the file moved to Y — transcrib
     // TRANSCRIBED from the fixture: LT000001 met two, LT000002 met one,
     // LT000003 met none. Background check moved for nobody.
     assertSame([
-        Metric::HlsrDues->value        => 1,
-        Metric::CommitteeDues->value   => 1,
-        Metric::Indemnity->value       => 1,
-        Metric::BackgroundCheck->value => 0,
+        Metric::HlsrDues->value             => 1,
+        Metric::CommitteeDues->value        => 1,
+        Metric::Indemnity->value            => 1,
+        Metric::BackgroundCheck->value      => 0,
+        Metric::LegalNameVerified->value    => 0,
+        Metric::CodeOfConduct->value        => 0,
+        Metric::HandbookAcknowledged->value => 0,
     ], $counts);
 
     // The first import created everybody and moved nobody: a person who

@@ -20,7 +20,28 @@ file copy.
 
 ### For the next session
 
-This branch is **1.14.10**: Phase 14.10, the member cells and the reason
+This branch is **1.15.0**: Phase 15, seven requirements in two groups
+(`docs/spec-v2.md` §25) — one request from the owner on the day the 2026-27
+roster was imported. **The committee is now scored on seven requirements**:
+the four it has always been chased on are the *Primary Compliance Items*,
+and `Legal Name Verified`, the new `Code of Conduct` column and the
+promised-but-not-delivered `Handbook Acknowledged` are the *Other
+Compliance Items*. A requirement counts once Rodeo Houston reports it for
+anyone (`Rerm\Roster\Scoring`), so the missing Handbook column holds
+nobody back and every headline says in words how many count. My Roster
+Status is one Fully Complete headline, a band per group with its own
+figure and its cards, and **a row of buttons under the cards — one per
+requirement in effect, with its outstanding count — that narrows the list
+to the people open on it**; every list shows two cells, Primary and Other,
+listing only what is open as chips that name their requirement (*Indem
+Open*, *Conduct Handling*) or one *All complete*; the Committee Dashboard
+has seven columns under a two-row header; the member card lists all
+seven. One migration, `016_compliance_groups.sql`, to run **before** the
+next import — it widens `member_metric.metric` by the three values, and
+the import after it writes the new rows. After Deploy HEAD Commit: run the
+migration, re-import the 2026-12-18 roster, read the footer at 1.15.0, open
+My Roster Status on a phone and tap *Conduct*. Before it, `main` was
+**1.14.10**: Phase 14.10, the member cells and the reason
 that never arrived (`docs/spec-v2.md` §24) — three reports from a Division
 Chairman after a round of real requests: an RCF with two names and no
 member number, one with a number and no name, and a resignation whose

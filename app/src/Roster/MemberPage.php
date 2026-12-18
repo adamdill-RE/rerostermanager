@@ -88,8 +88,9 @@ final class MemberPage
         $assignments = $reads->assignmentsFor([$id], $showYearId)[$id] ?? [];
         $contacted   = $contacts !== [];
 
+        $scoring = Scoring::forYear($this->pdo, $showYearId);
+
         $statuses = [];
-        $complete = 0;
         foreach (Metric::cases() as $metric) {
             $values = $metrics[$metric->value] ?? null;
             $statuses[$metric->value] = MetricStatus::derive(
@@ -97,9 +98,6 @@ final class MemberPage
                 $values['progress'] ?? 'not_started',
                 $contacted
             );
-            if (in_array($metric, Metric::scored(), true) && $statuses[$metric->value] === MetricStatus::Complete) {
-                $complete++;
-            }
         }
 
         return [
@@ -119,7 +117,11 @@ final class MemberPage
             'phone_type'    => (string) $member['phone_type'],
             'email'         => trim((string) ($member['email'] ?? '')),
             'statuses'      => $statuses,
-            'fully'         => $complete === count(Metric::scored()),
+            // Fully Complete over the requirements in effect (Phase 15),
+            // the same rule every list applies, and the rule itself so the
+            // card can say which requirements it counted.
+            'fully'         => $scoring->fully($statuses),
+            'scoring'       => $scoring,
             'can_call'      => (string) ($member['phone_e164'] ?? '') !== '',
             'can_text'      => (string) ($member['phone_e164'] ?? '') !== ''
                 && (string) $member['phone_type'] === 'CELL PHONE',
@@ -127,7 +129,7 @@ final class MemberPage
             'contacts'      => $contacts,
             'last_contact'  => $contacts[0] ?? null,
             'officers'      => $assignments,
-            'outcome'       => ContactOutcome::summarise($statuses, $contacted),
+            'outcome'       => ContactOutcome::summarise($statuses, $contacted, $scoring),
             'dropped'       => $dropped,
             'dropped_batch' => $member['dropped_since_import_id'] === null
                 ? null

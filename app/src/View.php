@@ -12,7 +12,9 @@ use Rerm\Auth\User;
 use Rerm\Roster\ContactOutcome;
 use Rerm\Roster\LogContact;
 use Rerm\Roster\Metric;
+use Rerm\Roster\MetricGroup;
 use Rerm\Roster\MetricStatus;
+use Rerm\Roster\Scoring;
 
 /**
  * The rendering fragments the roster-shaped screens repeat: the status chip,
@@ -149,8 +151,14 @@ final class View
      *
      * Returns escaped HTML, safe to echo. $shared is already-escaped HTML.
      *
+     * WHAT IS OFFERED IS WHAT COUNTS (Phase 15): the selects and the "for
+     * everything still open" row cover the requirements in effect — the
+     * Scoring the caller passes as $contact['scoring'], else all seven — so
+     * a requirement no export has reported yet is never asked about.
+     *
      * @param array<string, MetricStatus> $statuses
-     * @param array<string, mixed>        $contact  see logContactSheet()
+     * @param array<string, mixed>        $contact  see logContactSheet();
+     *        `scoring` (a Rerm\Roster\Scoring) says which requirements count
      */
     public static function logContactForm(
         string $action,
@@ -217,11 +225,10 @@ final class View
             . ' placeholder="Note &mdash; optional, kept forever"></textarea></p>';
 
         // A select only for what is still open: a member already Complete on
-        // HLSR dues has nothing to say about them.
-        $pending = array_values(array_filter(
-            Metric::scored(),
-            static fn (Metric $m): bool => ($statuses[$m->value] ?? null) !== MetricStatus::Complete
-        ));
+        // HLSR dues has nothing to say about them — and only among the
+        // requirements in effect.
+        $scoring = ($contact['scoring'] ?? null) instanceof Scoring ? $contact['scoring'] : Scoring::all();
+        $pending = $scoring->open($statuses);
 
         $each = '';
         foreach ($pending as $metric) {
@@ -410,6 +417,61 @@ final class View
         $title = $label === $status->label() ? '' : ' title="' . e($status->label()) . '"';
 
         return '<span class="chip ' . e($class) . '"' . $title . '>' . $word . '</span>';
+    }
+
+    /**
+     * One requirement's chip ON A LIST ROW (Phase 15): the requirement's
+     * shortest name beside the status word — "HLSR Open", "Conduct
+     * Handling" — because a row no longer has a column per requirement to
+     * say which one the word is about. The full name and the full word ride
+     * in the title. Same classes as chip(), so a status is one colour and
+     * one word wherever it appears. Returns escaped HTML.
+     */
+    public static function metricChip(Metric $metric, MetricStatus $status): string
+    {
+        $class = $status->chipClass();
+        $inner = '<b class="mk">' . e($metric->abbr()) . '</b> ' . e($status->chipLabel());
+        $word  = str_contains($class, 'chip-fill')
+            ? '<span class="chip-word">' . $inner . '</span>'
+            : $inner;
+
+        return '<span class="chip ' . e($class) . '" title="'
+            . e($metric->label() . ' — ' . $status->label()) . '">' . $word . '</span>';
+    }
+
+    /**
+     * A row's cell for one GROUP of requirements (Phase 15, spec-v2 §25.4):
+     * a chip for each requirement in the group still open, in order, or
+     * one green "All complete" when none is. Complete items are implied
+     * rather than listed, so a row's width is its problems, not its
+     * successes — seven chips per row fit neither a 360px card nor a 78rem
+     * table, and the ones that need reading are the open ones. A group
+     * with nothing in effect yet says so instead of claiming completion.
+     *
+     * Only requirements IN EFFECT are drawn: Scoring decides, exactly as it
+     * decides every figure the chips are read against. Returns escaped HTML.
+     *
+     * @param array<string, MetricStatus> $statuses metric value => status
+     */
+    public static function groupCell(array $statuses, MetricGroup $group, Scoring $scoring): string
+    {
+        $inEffect = $scoring->inGroup($group);
+        if ($inEffect === []) {
+            return '<span class="why">not reported yet</span>';
+        }
+
+        $open = $scoring->open($statuses, $group);
+        if ($open === []) {
+            return '<span class="chip chip-ok" title="'
+                . e($group->label() . ': all ' . count($inEffect) . ' complete') . '">All complete</span>';
+        }
+
+        $html = '';
+        foreach ($open as $metric) {
+            $html .= self::metricChip($metric, $statuses[$metric->value] ?? MetricStatus::NotReported);
+        }
+
+        return $html;
     }
 
     /**

@@ -91,10 +91,14 @@ test('every status carries its word and a colour class — never a hue alone', f
     assertTrue(!str_contains(MetricStatus::Contacted->chipClass(), 'chip-fill'));
 });
 
-test('the four scored metrics are exactly four, and harassment training is not among them', function (): void {
+test('the seven scored metrics are exactly seven, in two groups, and harassment training is not among them', function (): void {
     $scored = array_map(static fn (Metric $m): string => $m->value, Metric::scored());
 
-    assertSame(['hlsr_dues', 'committee_dues', 'indemnity', 'background_check'], $scored);
+    assertSame(['hlsr_dues', 'committee_dues', 'indemnity', 'background_check',
+        'legal_name_verified', 'code_of_conduct', 'handbook_acknowledged'], $scored);
+    assertSame(array_slice($scored, 0, 4), array_map(static fn (Metric $m): string => $m->value, Rerm\Roster\MetricGroup::Primary->metrics()));
+    assertSame(array_slice($scored, 4), array_map(static fn (Metric $m): string => $m->value, Rerm\Roster\MetricGroup::Other->metrics()));
+    assertSame(null, Metric::HarassmentTraining->group(), 'the unscored one is in no group');
     assertTrue(!in_array(Metric::HarassmentTraining->value, $scored, true),
         'shown, tri-state, never scored (OI-3)');
 });

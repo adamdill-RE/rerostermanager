@@ -6,9 +6,11 @@ declare(strict_types=1);
  * My Roster Status (spec 7.1, as revised at Phase 4 close) — the product,
  * and the landing screen. Two halves on one page:
  *
- *   * The dashboard: the overall Fully Complete banner, then one nested
- *     card per scored metric — headline pair, a stacked proportion bar in
- *     ladder order, and a word+count legend for every non-zero state
+ *   * The dashboard: the overall Fully Complete banner, then — since Phase
+ *     15 — one band per group of requirements (Primary, Other) with the
+ *     group's own figure, holding one nested card per scored metric —
+ *     headline pair, a stacked proportion bar in ladder order, and a
+ *     word+count legend for every non-zero state
  *     (decided 4; the two spec 7.1 summary tiles are deleted, an owner
  *     decision that supersedes the spec). Every status word is a button
  *     that opens its definition — the native HTML popover attribute, no
@@ -19,7 +21,8 @@ declare(strict_types=1);
  *     always the next call to make; and, since Phase 10.2, a search box
  *     (spec 7.2's, by the same clause) so one member can be found under
  *     either half of the toggle without leaving the screen. Each row
- *     carries the member's imported TITLE, the four chips, the last
+ *     carries the member's imported TITLE, two cells of what is still open
+ *     in each requirement group (Phase 15), the last
  *     contact, the RESULT that contact produced, and Call / Text / Email /
  *     Log contact; the log-contact sheet is its own small per-row <form>
  *     (decided 2), rendered by View::logContactSheet() and shared with View
@@ -49,9 +52,20 @@ declare(strict_types=1);
 use Rerm\Csrf;
 use Rerm\Roster\ContactOutcome;
 use Rerm\Roster\Metric;
+use Rerm\Roster\MetricGroup;
 use Rerm\Roster\MetricStatus;
+use Rerm\Roster\Scoring;
 use Rerm\Roster\TeamFilter;
 use Rerm\View;
+
+/**
+ * Which requirements count this show year (Phase 15, spec-v2 §25.2): the
+ * seven, less any Rodeo Houston has not reported for anyone yet. Every
+ * headline, card, chip cell and filter button below is drawn from it.
+ *
+ * @var Scoring $scoring
+ */
+$scoring = $statusPage['scoring'];
 
 $number = static fn (int $n): string => number_format($n);
 
@@ -79,8 +93,16 @@ $popId = [
     MetricStatus::NotReported->value => 'd-notrep',
 ];
 
-$fullyDefinition = 'Members whose official roster shows all four requirements met: '
-    . 'HLSR dues, committee dues, indemnity and background check.';
+/** The requirements in effect, named, for the Fully Complete definition. */
+$inEffectWords = implode(', ', array_map(static fn (Metric $m): string => $m->label(), $scoring->metrics()));
+$missing       = $scoring->missing();
+$fullyDefinition = 'Members whose official roster shows ' . $scoring->phrase() . ' met: '
+    . $inEffectWords . '.'
+    . ($missing === []
+        ? ''
+        : ' ' . implode(' and ', array_map(static fn (Metric $m): string => $m->label(), $missing))
+            . (count($missing) === 1 ? ' is' : ' are') . ' not in the roster Rodeo Houston sends yet, and '
+            . (count($missing) === 1 ? 'is' : 'are') . ' not counted until it arrives.');
 
 /** What a contact type is called — View's table, shared with View My Roster. */
 $contactTypes = View::CONTACT_TYPES;
@@ -146,6 +168,12 @@ $href = static function (array $overrides = []) use ($app, $statusPage, $default
     if ($filters['assigned'] !== null) {
         $params['assigned'] = $filters['assigned'];
     }
+    // The requirement filter (Phase 15), like every other narrowing: a page
+    // turn or a flipped toggle with it dropped would hand back the whole
+    // working set where the officer had asked for the twelve open on dues.
+    if ($statusPage['open'] !== null) {
+        $params['open'] = $statusPage['open'];
+    }
 
     $params = array_merge($params, $overrides);
 
@@ -205,9 +233,11 @@ $fully = (int) $dash['fully_complete'];
         ? 'members assigned to you'
         : ($teams['all'] ? 'everyone in your scope' : 'everyone on the team below') ?><?php
     if ($statusPage['search_applied']) { ?>, matching &ldquo;<?= e((string) $statusPage['search']) ?>&rdquo;<?php } ?>.
-    The list below is <?= $statusPage['show'] === 'outstanding'
-        ? 'the working set: outstanding on at least one requirement, next call first'
-        : 'everyone in this view, next call first' ?>.
+    The list below is <?= $statusPage['open'] !== null
+        ? 'everyone open on ' . e((string) $statusPage['open_label']) . ', next call first'
+        : ($statusPage['show'] === 'outstanding'
+            ? 'the working set: outstanding on at least one requirement, next call first'
+            : 'everyone in this view, next call first') ?>.
     <?php if ($total > 0 && $statusPage['total'] > 0) { ?>
         <a class="skip" href="#list">Skip to the <?= $statusPage['show'] === 'outstanding' ? 'next calls' : 'list' ?></a>
     <?php } ?>
@@ -316,6 +346,9 @@ $findOpen = $statusPage['search'] !== ''
     if ($statusPage['search'] !== '') {
         $carry['q'] = (string) $statusPage['search'];
     }
+    if ($statusPage['open'] !== null) {
+        $carry['open'] = (string) $statusPage['open'];
+    }
 
     $selectedTeams = $teams['selected'];
     $inScope       = 0;
@@ -413,6 +446,9 @@ if ($filters['contact'] !== null) {
 }
 if ($filters['assigned'] !== null) {
     $findCarry['assigned'] = (string) $filters['assigned'];
+}
+if ($statusPage['open'] !== null) {
+    $findCarry['open'] = (string) $statusPage['open'];
 }
 // The team selection in whichever of its shapes is in force — the ALL
 // token, or ids — for the same reason $href carries it: left out, it is
@@ -527,7 +563,7 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
     <div class="overall">
         <h2><button type="button" class="deflink" popovertarget="d-fully">Fully Complete</button></h2>
         <p class="headline"><strong><?= e($number($fully)) ?></strong>
-            of <?= e($number($total)) ?> members have met all four requirements
+            of <?= e($number($total)) ?> members have met <?= e($scoring->phrase()) ?>
             <span class="out"><?= e($number($total - $fully)) ?> still have at least one outstanding</span>
             <?php if ($since !== null) { ?>
                 <span class="since"><strong>+<?= e($number((int) $since['total'])) ?></strong>
@@ -545,59 +581,137 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
         </div>
     </div>
 
-    <?php /* The strip is the four cards in one line — each requirement's
+    <?php /* The strip is every requirement in effect on one line — each one's
              outstanding count — and it is the fold's label on a phone.
              Above 720px the label is not drawn and the cards always are. */ ?>
     <input type="checkbox" id="fold-cards" class="fold vh">
     <label for="fold-cards" class="fold-label">
         <span class="strip">
-            <?php foreach (Metric::scored() as $metric) { ?>
+            <?php foreach ($scoring->metrics() as $metric) { ?>
                 <span><?= e($metric->shortLabel()) ?> <strong><?= e($number((int) $dash['cards'][$metric->value]['outstanding'])) ?></strong></span>
             <?php } ?>
             <span class="out">outstanding</span>
         </span>
     </label>
-    <div class="cards folded">
-        <?php foreach (Metric::scored() as $metric) {
+    <div class="folded">
+    <?php
+    /*
+     * TWO GROUPS, EACH WITH ITS OWN FIGURE (Phase 15, spec-v2 §25.3). The
+     * four Primary Compliance Items and the three Other Compliance Items
+     * are each a band: the group's headline — members complete on every
+     * requirement of the group — a two-segment bar, and then one card per
+     * requirement, exactly the cards there have always been. A requirement
+     * Rodeo Houston has not reported yet keeps its card, muted and saying
+     * so, so the omission is read rather than wondered about.
+     */
+    foreach (MetricGroup::cases() as $group) {
+        $g        = $dash['groups'][$group->value];
+        $gMetrics = $group->metrics();
+        $gFully   = (int) $g['fully'];
+        $gIn      = (int) $g['in_effect'];
+    ?>
+    <section class="group" aria-labelledby="g-<?= e($group->value) ?>">
+        <div class="ghead">
+            <h2 id="g-<?= e($group->value) ?>"><button type="button" class="deflink" popovertarget="d-g-<?= e($group->value) ?>"><?= e($group->label()) ?></button></h2>
+            <?php if ($gIn === 0) { ?>
+                <p class="headline"><span class="out">None of these <?= e((string) count($gMetrics)) ?> is in the roster Rodeo Houston sends yet.</span></p>
+            <?php } else { ?>
+                <p class="headline"><strong><?= e($number($gFully)) ?></strong>
+                    of <?= e($number($total)) ?> complete on <?= e($scoring->phrase($group)) ?>
+                    <span class="out"><?= e($number((int) $g['outstanding'])) ?> outstanding on at least one</span></p>
+                <div class="bar">
+                    <?php if ($gFully > 0) { ?>
+                        <span class="s-complete" style="width:<?= e($pct($gFully, $total)) ?>%"
+                            title="Complete on all <?= e($number($gFully)) ?>"></span>
+                    <?php } ?>
+                    <?php if ($total - $gFully > 0) { ?>
+                        <span class="s-open" style="width:<?= e($pct($total - $gFully, $total)) ?>%"
+                            title="At least one outstanding <?= e($number($total - $gFully)) ?>"></span>
+                    <?php } ?>
+                </div>
+            <?php } ?>
+        </div>
+        <div class="cards c<?= e((string) count($gMetrics)) ?>">
+        <?php foreach ($gMetrics as $metric) {
             $card     = $dash['cards'][$metric->value];
             $counts   = $card['statuses'];
             $complete = (int) $card['complete'];
-        ?>
-        <div class="mcard">
-            <h2><?= e($metric->label()) ?></h2>
-            <p class="headline"><strong><?= e($number($complete)) ?></strong>
-                of <?= e($number($total)) ?> complete
-                <span class="out"><?= e($number((int) $card['outstanding'])) ?> outstanding</span>
-                <?php if ($since !== null) { ?>
-                    <span class="since">+<?= e($number((int) $since['per_metric'][$metric->value])) ?> <?= e($sinceWord) ?></span>
-                <?php } ?></p>
-            <?= View::bar($counts, $total, true) ?>
-            <ul class="legend">
-                <?php foreach ($ladder as $s) {
-                    $n = (int) $counts[$s->value];
-                    if ($n === 0) {
-                        continue;
-                    }
-                ?>
-                <li><span class="dot <?= e($s->barClass()) ?>"></span><button type="button"
-                    class="deflink" popovertarget="<?= e($popId[$s->value]) ?>"><?= e($s->label()) ?></button>
-                    <span class="n"><?= e($number($n)) ?></span></li>
-                <?php } ?>
-            </ul>
-        </div>
+            if (!$card['in_effect']) { ?>
+            <div class="mcard off">
+                <h2><?= e($metric->label()) ?></h2>
+                <p class="headline"><span class="out">Not in the roster Rodeo Houston sends yet. Not counted until it is.</span></p>
+            </div>
+            <?php continue; } ?>
+            <div class="mcard">
+                <h2><?= e($metric->label()) ?></h2>
+                <p class="headline"><strong><?= e($number($complete)) ?></strong>
+                    of <?= e($number($total)) ?> complete
+                    <span class="out"><?= e($number((int) $card['outstanding'])) ?> outstanding</span>
+                    <?php if ($since !== null) { ?>
+                        <span class="since">+<?= e($number((int) $since['per_metric'][$metric->value])) ?> <?= e($sinceWord) ?></span>
+                    <?php } ?></p>
+                <?= View::bar($counts, $total, true) ?>
+                <ul class="legend">
+                    <?php foreach ($ladder as $st) {
+                        $n = (int) $counts[$st->value];
+                        if ($n === 0) {
+                            continue;
+                        }
+                    ?>
+                    <li><span class="dot <?= e($st->barClass()) ?>"></span><button type="button"
+                        class="deflink" popovertarget="<?= e($popId[$st->value]) ?>"><?= e($st->label()) ?></button>
+                        <span class="n"><?= e($number($n)) ?></span></li>
+                    <?php } ?>
+                </ul>
+            </div>
         <?php } ?>
+        </div>
+    </section>
+    <?php } ?>
     </div>
 
+    <?php
+    /*
+     * THE FILTER BUTTONS (Phase 15, spec-v2 §25.5). One per requirement in
+     * effect, carrying its outstanding count, and "Any requirement" first as
+     * the default working set. A press narrows the LIST to the people open
+     * on that one thing; the cards above keep describing everyone in the
+     * view, so the figure on the button is the figure the list reproduces.
+     * Links in a GET, like every filter here: the choice is in the URL,
+     * survives a page turn, the back button and the 303 after a logged call.
+     * Outside the fold, because on a phone the cards fold and the buttons
+     * are how the list is worked; the team picker above narrows them all.
+     */
+    ?>
+    <nav class="toggle filters" aria-label="Open on which requirement">
+        <a href="<?= e($href(['open' => null])) ?>"<?= $statusPage['open'] === null ? ' class="current" aria-current="page"' : '' ?>>Any requirement
+            <span class="n"><?= e($number($total - $fully)) ?></span></a>
+        <?php foreach ($scoring->metrics() as $metric) { ?>
+            <a href="<?= e($href(['open' => $metric->value])) ?>"
+                title="<?= e($metric->label()) ?>"<?= $statusPage['open'] === $metric->value ? ' class="current" aria-current="page"' : '' ?>><?= e($metric->shortLabel()) ?>
+                <span class="n"><?= e($number((int) $dash['cards'][$metric->value]['outstanding'])) ?></span></a>
+        <?php } ?>
+    </nav>
+
     <h2 id="list">
-        <?= $statusPage['show'] === 'outstanding' ? 'The next calls to make' : 'Everyone in this view' ?>
+        <?php if ($statusPage['open'] !== null) { ?>
+            Open on <?= e((string) $statusPage['open_label']) ?>
+        <?php } else { ?>
+            <?= $statusPage['show'] === 'outstanding' ? 'The next calls to make' : 'Everyone in this view' ?>
+        <?php } ?>
     </h2>
 
     <?php if ($statusPage['total'] === 0) { ?>
         <div class="card">
             <p>
-                Nobody in this view is outstanding on any requirement — all
-                <?= e($number($total)) ?> are fully complete.
-                <a href="<?= e($href(['show' => 'all'])) ?>">Show everyone anyway</a>
+                <?php if ($statusPage['open'] !== null) { ?>
+                    Nobody in this view is open on <?= e((string) $statusPage['open_label']) ?>.
+                    <a href="<?= e($href(['open' => null])) ?>">Show everyone outstanding on anything</a>
+                <?php } else { ?>
+                    Nobody in this view is outstanding on any requirement — all
+                    <?= e($number($total)) ?> are fully complete.
+                    <a href="<?= e($href(['show' => 'all'])) ?>">Show everyone anyway</a>
+                <?php } ?>
             </p>
         </div>
     <?php } else { ?>
@@ -605,12 +719,16 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
     <p class="lede">
         Showing <?= e($number((int) $statusPage['from'])) ?>&ndash;<?= e($number((int) $statusPage['to'])) ?>
         of <?= e($number((int) $statusPage['total'])) ?>
-        <?= $statusPage['show'] === 'outstanding' ? 'outstanding members' : 'members' ?>
+        <?= $statusPage['open'] !== null ? 'members open on ' . e((string) $statusPage['open_label'])
+            : ($statusPage['show'] === 'outstanding' ? 'outstanding members' : 'members') ?>
         <?php if ($statusPage['pages'] > 1) { ?>
             &middot; page <?= e($number((int) $statusPage['page'])) ?> of <?= e($number((int) $statusPage['pages'])) ?>
         <?php } ?>
         &middot;
-        <?php if ($statusPage['show'] === 'outstanding') { ?>
+        <?php if ($statusPage['open'] !== null) { ?>
+            <a href="<?= e($href(['open' => null])) ?>">Outstanding on anything</a>
+            &middot; <a href="<?= e($href(['show' => 'all', 'open' => null])) ?>">Include the complete</a>
+        <?php } elseif ($statusPage['show'] === 'outstanding') { ?>
             <a href="<?= e($href(['show' => 'all'])) ?>">Include the complete</a>
         <?php } else { ?>
             <a href="<?= e($href(['show' => 'outstanding'])) ?>">Outstanding only</a>
@@ -627,8 +745,11 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
         <thead>
             <tr>
                 <th scope="col">Name</th>
-                <?php foreach (Metric::scored() as $metric) { ?>
-                    <th scope="col"><?= e($metric->shortLabel()) ?></th>
+                <?php /* Two cells, not seven columns (Phase 15, spec-v2 §25.4):
+                         what is still open in each group, as named chips, or
+                         "All complete". View::groupCell() on every list. */ ?>
+                <?php foreach (MetricGroup::cases() as $group) { ?>
+                    <th scope="col" title="<?= e($group->label()) ?>"><?= e($group->shortLabel()) ?></th>
                 <?php } ?>
                 <th scope="col">Last contact</th>
                 <th scope="col">By</th>
@@ -664,6 +785,8 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
         // The search term as typed (Phase 10.2), so the officer comes back
         // to the one member they found rather than to the whole list.
         'q'        => $statusPage['search'] !== '' ? $statusPage['search'] : null,
+        // The requirement filter (Phase 15), for the same reason.
+        'open'     => $statusPage['open'],
         'page'     => $statusPage['page'] > 1 ? $statusPage['page'] : null,
         'size'     => $statusPage['size'] !== $statusPage['size_default'] ? $statusPage['size'] : null,
     ]));
@@ -695,9 +818,9 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
             $row['team_name'] !== '' ? ' &middot; ' . e($row['team_name']) : '',
             '</span></td>';
 
-        foreach (Metric::scored() as $metric) {
-            echo '<td class="metric" data-label="', e($metric->shortLabel()), '">',
-                View::chip($row['statuses'][$metric->value]), '</td>';
+        foreach (MetricGroup::cases() as $group) {
+            echo '<td class="metric grp" data-label="', e($group->shortLabel()), '">',
+                View::groupCell($row['statuses'], $group, $scoring), '</td>';
         }
 
         if ($row['last_contact'] === null) {
@@ -773,7 +896,7 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
         $contactCount = count($row['contacts']);
         $officerCount = count($row['officers']);
 
-        echo '<tr class="detail"><td class="expand" colspan="9"><details><summary>Details &middot; ',
+        echo '<tr class="detail"><td class="expand" colspan="7"><details><summary>Details &middot; ',
             $contactCount === 0
                 ? 'no contacts'
                 : e($number($contactCount)) . ' contact' . ($contactCount === 1 ? '' : 's'),
@@ -839,8 +962,8 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
                 (int) $row['id'],
                 (string) $row['display_name'],
                 $row['statuses'],
-                9,
-                ['links' => $links] + $row
+                7,
+                ['links' => $links, 'scoring' => $scoring] + $row
             );
         }
         echo '</tbody>', "\n";
@@ -882,6 +1005,12 @@ require $app->path('app/views/pending-rcf.php');
 // it. No JavaScript anywhere (decided 6).
 echo '<div popover id="d-fully"><h3>Fully Complete</h3><p>', e($fullyDefinition), '</p>',
     '<button type="button" class="close" popovertarget="d-fully" popovertargetaction="hide">Close</button></div>';
+foreach (MetricGroup::cases() as $group) {
+    echo '<div popover id="d-g-', e($group->value), '"><h3>', e($group->label()), '</h3><p>',
+        e($group->definition()), '</p>',
+        '<button type="button" class="close" popovertarget="d-g-', e($group->value),
+        '" popovertargetaction="hide">Close</button></div>';
+}
 foreach (MetricStatus::cases() as $s) {
     echo '<div popover id="', e($popId[$s->value]), '"><h3>', e($s->label()), '</h3><p>',
         e($s->definition()), '</p>',
@@ -894,6 +1023,9 @@ foreach (MetricStatus::cases() as $s) {
     <summary>What the statuses mean</summary>
     <dl>
         <dt>Fully Complete</dt><dd><?= e($fullyDefinition) ?></dd>
+        <?php foreach (MetricGroup::cases() as $group) { ?>
+            <dt><?= e($group->label()) ?></dt><dd><?= e($group->definition()) ?></dd>
+        <?php } ?>
         <?php foreach (MetricStatus::cases() as $s) { ?>
             <dt><?= e($s->label()) ?></dt><dd><?= e($s->definition()) ?></dd>
         <?php } ?>

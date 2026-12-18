@@ -231,6 +231,9 @@ final class RosterPage
 
         return [
             'rows'             => $rows,
+            // Which requirements count this show year (Phase 15): the two
+            // group cells and the log sheet draw from it.
+            'scoring'          => Scoring::forYear($this->pdo, $showYearId),
             'total'            => $total,
             'page'             => $page,
             'pages'            => $pages,

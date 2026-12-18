@@ -435,6 +435,18 @@ tr:target > td:first-child { box-shadow: inset 4px 0 0 var(--rodeo-orange); }
 dl.facts { display: grid; grid-template-columns: minmax(9rem, auto) 1fr; gap: .4rem 1rem; margin: 0; }
 dl.facts dt { color: var(--muted); font-size: .9rem; }
 dl.facts dd { margin: 0; overflow-wrap: anywhere; }
+/* The member card's requirement rows (Phase 15): one group's chips wrap
+   together, each with its short name inside, the note beside a requirement
+   nobody is reported on yet. */
+dl.facts dd.reqs { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .35rem; }
+dl.facts dd.reqs .chip { white-space: nowrap; }
+dl.facts dd.reqs .why { flex-basis: 100%; color: var(--muted); font-size: .88rem; }
+/* On a phone the two-column list leaves a chip row 11rem; the group's
+   chips take the whole row under their heading instead, so "HLSR
+   Complete" never breaks into two lines. */
+@media (max-width: 719px) {
+    dl.facts dd.reqs { grid-column: 1 / -1; }
+}
 
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
 
@@ -580,9 +592,12 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .roster tr { border: 0; border-radius: 0; padding: 0; margin: 0; }
     .roster td.who { display: block; font-size: 1.05rem; }
     .roster td.who::before { content: none; }
-    /* The four metric chips share one wrapped line, each with its short
-       label riding along as the cell's data-label. */
+    /* The two group cells (Phase 15): the group's one-word label, then its
+       chips wrapping on their own line — what is still open in Primary,
+       then in Other. The label is muted and the chips carry the words. */
     .roster td.metric { display: inline-flex; align-items: center; gap: .3rem; margin: .1rem .6rem .1rem 0; }
+    .roster td.grp { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .3rem; margin: .2rem 0 0; }
+    .roster td.grp::before { flex: 0 0 3.6rem; }
     /* Call / Text / Email as a row of real touch targets — 56px minimum,
        gloves in February. Absent actions leave no gap: only what works
        is rendered. */
@@ -629,8 +644,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 }
 
 /* --- My Roster Status (spec 7.1, decided 4) ------------------------------
-   The overall banner and the four nested metric cards: a 2x2 grid on a
-   phone, one row on a desktop. Every number pairs with a word; the bars
+   The overall banner and the nested metric cards: a 2-up grid on a
+   phone, one row per group on a desktop. Every number pairs with a word; the bars
    carry their numbers in title attributes and the legend spells them out. */
 .toggle { display: flex; gap: .5rem; margin: 0 0 1rem; }
 .toggle a {
@@ -664,6 +679,51 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-bottom: 1.5rem; }
 @media (min-width: 720px) { .cards { grid-template-columns: repeat(4, 1fr); } }
+
+/* --- Two groups of requirements (Phase 15, spec-v2 §25.3) -------------------
+   Each group is a band: its own headline and two-segment bar across the
+   top, its requirement cards underneath. The band is the surface and the
+   cards sit on it, so the four Primary cards and the three Other cards read
+   as two sets rather than seven tiles. A requirement Rodeo Houston has not
+   reported yet keeps a muted card that says so. */
+.group {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: .75rem .75rem .25rem;
+    margin-bottom: 1rem;
+}
+.group .ghead { padding: 0 .25rem .6rem; }
+.group .ghead h2 { font-size: 1.02rem; margin: 0 0 .15rem; }
+.group .ghead .headline strong { font-size: 1.4rem; }
+.group .ghead .bar { height: 10px; border-radius: 5px; margin-top: .35rem; }
+.group .cards { margin-bottom: .5rem; }
+.mcard.off { border-style: dashed; color: var(--muted); }
+.mcard.off h2 { color: var(--muted); }
+@media (min-width: 720px) {
+    .group .cards.c3 { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* The filter buttons under the cards (Phase 15, spec-v2 §25.5): the toggle
+   row's own shape, eight of them, each a requirement's short name and its
+   outstanding count. They wrap at the control height — three or four to a
+   line on a phone, one line at a desk — and the one in force is filled. */
+.toggle.filters { flex-wrap: wrap; gap: .5rem; margin: 0 0 1.25rem; }
+.toggle.filters a {
+    flex: 1 1 7.5rem;
+    min-height: var(--control);
+    font-size: .95rem;
+    padding: 0 .6rem;
+}
+@media (min-width: 720px) {
+    .toggle.filters a { flex: 1 1 auto; min-width: 0; padding: 0 .9rem; }
+}
+
+/* A requirement's chip on a list row (Phase 15, spec-v2 §25.4): the short
+   name heavier than the status word, so "HLSR Open" reads as a label and
+   a state rather than as two words of equal weight. The group cell wraps
+   its chips with a small gap on both layouts. */
+.chip .mk { font-weight: 800; letter-spacing: .01em; }
+td.grp .chip { margin: .1rem .3rem .1rem 0; }
 
 /* The stacked proportion bar: one span per non-zero status, ladder order. */
 .bar {
@@ -1011,7 +1071,7 @@ select:focus-visible { outline: 3px solid var(--rodeo-orange); outline-offset: 1
 .committee td.metric .mn { font-size: .82rem; color: var(--muted); }
 
 @media (max-width: 719px) {
-    /* The four requirement cells share wrapped lines, each carrying its own
+    /* The requirement cells share wrapped lines, each carrying its own
        short label — the roster card's pattern, with the bar under the name. */
     .committee td.metric {
         display: inline-block;
@@ -1020,6 +1080,8 @@ select:focus-visible { outline: 3px solid var(--rodeo-orange); outline-offset: 1
         vertical-align: top;
     }
     .committee td.metric::before { display: block; }
+    .committee td.metric .mn { display: block; margin-bottom: .2rem; }
+    .committee td.metric .mn small { display: inline; margin-left: .3rem; }
     .committee td.grp { display: block; font-size: 1.05rem; }
     .committee td.grp::before { content: none; }
     /* The three triage numbers read as a row of their own under the bars. */
@@ -1029,17 +1091,23 @@ select:focus-visible { outline: 3px solid var(--rodeo-orange); outline-offset: 1
 
 /* All teams on one page (Phase 10.3): no tree, so no indentation. */
 .committee.flat tr.lv-team td.grp { padding-left: .6rem; }
+/* Seven requirement columns (Phase 15, spec-v2 §25.6): the group heading
+   row spans them, the share stands above the count, and the bar runs the
+   cell's width under both — a column about four characters wide at a desk. */
+.committee thead th.gh { text-align: center; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; border-bottom: 1px solid var(--border); }
+.committee thead th.mh { font-size: .8rem; }
+.committee td.metric .mn b { font-weight: 700; }
+.committee td.metric .mn small { display: block; font-size: .74rem; font-weight: 400; color: var(--muted); }
 @media (min-width: 720px) {
+    .committee td.metric .mn { display: block; line-height: 1.15; margin: 0 0 .2rem; }
+    .committee td.metric .mn b { color: var(--text); }
     .committee td.grp .lvl { min-width: 0; margin-right: .4rem; }
     .committee tr.lv-area td.grp { padding-left: 1.6rem; }
     .committee tr.lv-team td.grp { padding-left: 3rem; }
     .committee.flat tr.lv-team td.grp { padding-left: .6rem; }
     .committee tr.lv-division td.grp { border-left: 3px solid var(--action-orange); }
-    .committee td.metric { white-space: nowrap; }
-    /* inline-FLEX, not inline-block: .bar lays its segments out with flex
-       and a block display would stack them vertically. */
-    .committee td.metric .bar { display: inline-flex; width: 3.4rem; vertical-align: middle; }
-    .committee td.metric .mn { margin-left: .35rem; }
+    .committee td.metric { white-space: nowrap; text-align: right; padding-left: .3rem; padding-right: .3rem; }
+    .committee td.metric .bar { display: flex; width: 100%; min-width: 3rem; }
     .committee th.num a { white-space: nowrap; }
 }
 

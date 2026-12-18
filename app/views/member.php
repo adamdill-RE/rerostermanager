@@ -5,7 +5,8 @@ declare(strict_types=1);
 /**
  * One member, on one screen (Phase 10.4, spec-v2 §9.1) — the single-member
  * screen spec-v1 §8.2 named and nothing ever built. Narrow column: name and
- * number, the imported title and team, the four chips and the Result word,
+ * number, the imported title and team, every requirement's chip under its
+ * group's heading (Phase 15) and the Result word,
  * Call / Text / Email as the page's largest targets, the log-contact form
  * OPEN on an open year, this show year's contact history, every earlier
  * year's under a closed <details> (OI-12), and who is assigned.
@@ -26,7 +27,12 @@ declare(strict_types=1);
 
 use Rerm\Csrf;
 use Rerm\Roster\Metric;
+use Rerm\Roster\MetricGroup;
+use Rerm\Roster\MetricStatus;
 use Rerm\View;
+
+/** Which requirements count this show year (Phase 15). @var Rerm\Roster\Scoring $scoring */
+$scoring = $member['scoring'];
 
 $number       = static fn (int $n): string => number_format($n);
 $contactTypes = View::CONTACT_TYPES;
@@ -103,9 +109,22 @@ $entryHtml = static function (array $entry) use ($app, $contactTypes): string {
     </p>
 
     <dl class="facts">
-        <?php foreach (Metric::scored() as $metric) { ?>
-            <dt><?= e($metric->label()) ?></dt>
-            <dd><?= View::chip($member['statuses'][$metric->value]) ?></dd>
+        <?php /* Every scored requirement, by group (Phase 15, spec-v2 §25.4):
+                 the one screen that lists the complete ones too. A
+                 requirement Rodeo Houston has not reported yet is shown as
+                 what it is — Not reported, and why — never as a failure. */ ?>
+        <?php foreach (MetricGroup::cases() as $group) { ?>
+            <dt><?= e($group->label()) ?></dt>
+            <dd class="reqs">
+                <?php foreach ($group->metrics() as $metric) { ?>
+                    <?php if ($scoring->has($metric)) { ?>
+                        <?= View::metricChip($metric, $member['statuses'][$metric->value]) ?>
+                    <?php } else { ?>
+                        <?= View::metricChip($metric, MetricStatus::NotReported) ?>
+                        <span class="why">not in the roster Rodeo Houston sends yet</span>
+                    <?php } ?>
+                <?php } ?>
+            </dd>
         <?php } ?>
         <dt><?= e(Metric::HarassmentTraining->label()) ?></dt>
         <dd><?= View::chip($member['statuses'][Metric::HarassmentTraining->value]) ?></dd>
@@ -129,7 +148,7 @@ $entryHtml = static function (array $entry) use ($app, $contactTypes): string {
             $lcShared,
             (int) $member['id'],
             $member['statuses'],
-            ['links' => $links, 'phone' => $member['phone']]
+            ['links' => $links, 'phone' => $member['phone'], 'scoring' => $scoring]
         ) ?>
     </div>
 <?php } ?>

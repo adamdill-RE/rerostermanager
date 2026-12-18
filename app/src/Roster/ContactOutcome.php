@@ -71,19 +71,22 @@ enum ContactOutcome: string
      * an answer that covered everything is noise on fifty rows.
      *
      * $statuses is the row's derived map, metric value => MetricStatus, and
-     * may carry the unscored harassment training too; only Metric::scored()
-     * is read, because those are the four the committee is scored on.
+     * may carry the unscored harassment training too; only the scored
+     * requirements IN EFFECT are read (Phase 15, Scoring) — a requirement no
+     * export has reported yet is nobody's open item, and a member complete
+     * on everything Rodeo Houston reports must read "Nothing outstanding",
+     * not "No contact yet". Without a Scoring, all seven count.
      *
      * @param array<string, MetricStatus> $statuses
      * @return array{outcome: self, at: int, open: int}
      */
-    public static function summarise(array $statuses, bool $contacted): array
+    public static function summarise(array $statuses, bool $contacted, ?Scoring $scoring = null): array
     {
         $open     = 0;
         $reported = 0;
         $handling = 0;
 
-        foreach (Metric::scored() as $metric) {
+        foreach (($scoring ?? Scoring::all())->metrics() as $metric) {
             $status = $statuses[$metric->value] ?? MetricStatus::NotReported;
 
             // Everything but Complete is open, the cards' own definition of
@@ -103,7 +106,7 @@ enum ContactOutcome: string
 
         // Nothing to chase, whether or not anybody ever rang them. This is
         // exactly the row's Fully Complete flag, arrived at from the same
-        // four statuses.
+        // statuses.
         if ($open === 0) {
             return ['outcome' => self::Settled, 'at' => 0, 'open' => 0];
         }
@@ -171,7 +174,7 @@ enum ContactOutcome: string
     public function definition(): string
     {
         return match ($this) {
-            self::Settled      => 'The official roster shows all four requirements met. '
+            self::Settled      => 'The official roster shows every requirement met. '
                 . 'There is nothing to chase, whether or not anybody has called.',
             self::Reported     => 'The member told an officer that at least one outstanding '
                 . 'requirement is done. Waiting for the next roster import to confirm it.',

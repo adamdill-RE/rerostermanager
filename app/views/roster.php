@@ -8,8 +8,9 @@ declare(strict_types=1);
  *
  * ONE template, one query, two layouts (spec 8.2): at or above 720px this is
  * a real table with sortable headers in the wide container; below it each
- * member's <tbody> becomes a stacked card — name, the four metric chips on
- * one line, and Call / Text / Email as 56px targets. The transformation is
+ * member's <tbody> becomes a stacked card — name, what is still open in
+ * each requirement group as named chips (Phase 15), and Call / Text /
+ * Email as 56px targets. The transformation is
  * the layout.php pattern (data-label cells at the 720px breakpoint), not a
  * second codebase.
  *
@@ -36,8 +37,17 @@ declare(strict_types=1);
  */
 
 use Rerm\Roster\Metric;
+use Rerm\Roster\MetricGroup;
 use Rerm\Roster\MetricStatus;
+use Rerm\Roster\Scoring;
 use Rerm\View;
+
+/**
+ * Which requirements count this show year (Phase 15, spec-v2 §25.2).
+ *
+ * @var Scoring $scoring
+ */
+$scoring = $roster['scoring'];
 
 // The chip and the relative timestamp are Rerm\View — shared with the
 // dashboard, so one status renders one way everywhere.
@@ -226,8 +236,10 @@ $number = static fn (int $n): string => number_format($n);
             <tr>
                 <th scope="col"<?= $sortState('name') ?>><?= $sortHeader('name', 'Name') ?></th>
                 <th scope="col"<?= $sortState('team') ?>><?= $sortHeader('team', 'Team') ?></th>
-                <?php foreach (Metric::scored() as $metric) { ?>
-                    <th scope="col"><?= e($metric->shortLabel()) ?></th>
+                <?php /* Two cells, not seven columns (Phase 15, spec-v2 §25.4):
+                         what is still open in each group, or "All complete". */ ?>
+                <?php foreach (MetricGroup::cases() as $group) { ?>
+                    <th scope="col" title="<?= e($group->label()) ?>"><?= e($group->shortLabel()) ?></th>
                 <?php } ?>
                 <th scope="col"<?= $sortState('contact') ?>><?= $sortHeader('contact', 'Last contact') ?></th>
                 <th scope="col">Officer</th>
@@ -272,9 +284,9 @@ $number = static fn (int $n): string => number_format($n);
             echo '<td data-label="Team">',
                 e($row['team_name'] !== '' ? $row['team_name'] : '(no team)'), '</td>';
 
-            foreach (Metric::scored() as $metric) {
-                echo '<td class="metric" data-label="', e($metric->shortLabel()), '">',
-                    $chip($row['statuses'][$metric->value]), '</td>';
+            foreach (MetricGroup::cases() as $group) {
+                echo '<td class="metric grp" data-label="', e($group->shortLabel()), '">',
+                    View::groupCell($row['statuses'], $group, $scoring), '</td>';
             }
 
             if ($row['last_contact'] === null) {
@@ -312,7 +324,7 @@ $number = static fn (int $n): string => number_format($n);
             $contactCount = count($row['contacts']);
             $officerCount = count($row['officers']);
 
-            echo '<tr class="detail"><td class="expand" colspan="9"><details><summary>Details &middot; ',
+            echo '<tr class="detail"><td class="expand" colspan="7"><details><summary>Details &middot; ',
                 $contactCount === 0
                     ? 'no contacts'
                     : e($number($contactCount)) . ' contact' . ($contactCount === 1 ? '' : 's'),
@@ -330,7 +342,7 @@ $number = static fn (int $n): string => number_format($n);
                 '</dd>';
             echo '<dt>Email</dt><dd>', $row['email'] !== '' ? e($row['email']) : 'None on file', '</dd>';
             echo '<dt>Division</dt><dd>', e($row['division_name']), '</dd>';
-            // Displayed, tri-state, never scored: not one of the four chips,
+            // Displayed, tri-state, never scored: never a chip on the row,
             // and its blank majority reads "Not reported", never a failure.
             echo '<dt>', e(Metric::HarassmentTraining->label()), '</dt><dd>',
                 $chip($row['statuses'][Metric::HarassmentTraining->value]), '</dd></dl>';
@@ -385,8 +397,8 @@ $number = static fn (int $n): string => number_format($n);
                     (int) $row['id'],
                     (string) $row['display_name'],
                     $row['statuses'],
-                    9,
-                    ['links' => $links] + $row
+                    7,
+                    ['links' => $links, 'scoring' => $scoring] + $row
                 );
             }
 
