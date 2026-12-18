@@ -538,10 +538,16 @@ test('an over-long value is cut to its column rather than aborting the import', 
     assertTrue(!isset(RowNormaliser::WIDTHS['member_number']));
 });
 
-test('the four scored metrics are the four, and harassment training is not one', function (): void {
+test('the seven scored metrics are the seven, and harassment training is not one', function (): void {
     assertSame(
-        ['hlsr_dues', 'committee_dues', 'indemnity', 'background_check'],
+        ['hlsr_dues', 'committee_dues', 'indemnity', 'background_check',
+            'legal_name_verified', 'code_of_conduct', 'handbook_acknowledged'],
         RowNormaliser::SCORED_METRICS
+    );
+    assertSame(
+        RowNormaliser::SCORED_METRICS,
+        array_map(static fn (Rerm\Roster\Metric $m): string => $m->value, Rerm\Roster\Metric::scored()),
+        'the normaliser and the enum agree on what is scored'
     );
     assertTrue(isset(RowNormaliser::METRICS['harassment_training']), 'it is imported');
     assertTrue(
@@ -575,8 +581,8 @@ test('a roster imports, and a second import of the same file changes nothing', f
     assertSame(0, $second['updated']);
     assertSame(10, $second['unchanged']);
 
-    assertSame(50, (int) import_pdo()->query('SELECT COUNT(*) FROM member_metric')->fetchColumn(),
-        'five metrics per member, including the one that is not scored');
+    assertSame(80, (int) import_pdo()->query('SELECT COUNT(*) FROM member_metric')->fetchColumn(),
+        'eight metrics per member, including the one that is not scored');
 });
 
 test('a real .xls imports exactly as the same rows in a .csv do', function (): void {
@@ -930,7 +936,7 @@ test('a purged member is not re-flagged, and their history survives', function (
     $purged = import_member_row('8200002');
     assertTrue($purged !== null, 'a purge is a SOFT delete and this is not negotiable');
     assertSame(null, $purged['dropped_since_import_id'], 'already gone; flagging again says nothing');
-    assertSame(5, (int) $pdo->query(
+    assertSame(8, (int) $pdo->query(
         "SELECT COUNT(*) FROM member_metric mm INNER JOIN member m ON m.id = mm.member_id "
         . "WHERE m.member_number = '8200002'"
     )->fetchColumn(), 'nothing cascades from a purge');
@@ -1268,6 +1274,50 @@ test('update mode never moves an account level', function (): void {
     assertSame('Captain', (string) import_member_row('9770001')['title']);
 });
 
+test('Code of Conduct imports as a metric; Handbook Acknowledged reads as unknown until a file carries it', function (): void {
+    import_reset();
+
+    // Phase 15 (spec-v2 §25.1). The 2026-27 export carries `Code of Conduct`
+    // between Indemnity and Background Check Completed; the test file's
+    // header row is the 2025-26 one, so a column is added for the first
+    // member and left out for the second — the two files the app has to read.
+    $headers = import_headers();
+    array_splice($headers, (int) array_search(HeaderMap::INDEMNITY, $headers, true) + 1, 0, [HeaderMap::CODE_OF_CONDUCT]);
+
+    $importer = import_importer();
+    $batch    = $importer->stage(import_csv([
+        import_member('6100001', [HeaderMap::CODE_OF_CONDUCT => 'Y', HeaderMap::LEGAL_NAME_VERIFIED => 'N']),
+        import_member('6100002', [HeaderMap::CODE_OF_CONDUCT => '']),
+    ], $headers), 'roster.csv');
+    $importer->apply($batch);
+
+    assertSame('Y', (string) import_metric_row('6100001', 'code_of_conduct')['imported_value']);
+    assertSame('unknown', (string) import_metric_row('6100002', 'code_of_conduct')['imported_value'], 'blank is not N');
+    assertSame('N', (string) import_metric_row('6100001', 'legal_name_verified')['imported_value'], 'Legal Name Verified is a metric now');
+    assertSame('unknown', (string) import_metric_row('6100001', 'handbook_acknowledged')['imported_value'],
+        'a column no file carries yet is unknown for everybody, and Scoring leaves it out');
+
+    // Eight rows per member: the seven scored and harassment training.
+    $count = import_pdo()->prepare('SELECT COUNT(*) FROM member_metric mm INNER JOIN member m ON m.id = mm.member_id WHERE m.member_number = :n');
+    $count->execute([':n' => '6100001']);
+    assertSame(8, (int) $count->fetchColumn());
+
+    // Which requirements are in effect follows from what was reported: the
+    // four, Legal Name Verified and Code of Conduct — not the handbook.
+    $scoring = Rerm\Roster\Scoring::forYear(import_pdo(), import_active_year());
+    assertSame(
+        ['hlsr_dues', 'committee_dues', 'indemnity', 'background_check', 'legal_name_verified', 'code_of_conduct'],
+        array_map(static fn (Rerm\Roster\Metric $m): string => $m->value, $scoring->metrics())
+    );
+    assertSame([Rerm\Roster\Metric::HandbookAcknowledged], $scoring->missing());
+
+    // The 2025-26 header row — no Code of Conduct column at all — still
+    // imports, and reads as unknown rather than failing.
+    $importer->apply($importer->stage(import_csv([import_member('6100001')]), 'roster.csv', Importer::MODE_UPDATE));
+    assertSame('unknown', (string) import_metric_row('6100001', 'code_of_conduct')['imported_value']);
+    assertSame('Y', (string) import_metric_row('6100001', 'legal_name_verified')['imported_value'], 'and it moved N to Y like any metric');
+});
+
 test('a metric cell that is neither Y nor N nor blank is reported', function (): void {
     import_reset();
 
@@ -1566,8 +1616,8 @@ test('a full-size roster stages and applies well inside the 30-second ceiling', 
     $applied = microtime(true) - $started;
 
     assertSame(1954, $result['created']);
-    assertSame(9770, (int) import_pdo()->query('SELECT COUNT(*) FROM member_metric')->fetchColumn(),
-        'five metric rows per member');
+    assertSame(1954 * 8, (int) import_pdo()->query('SELECT COUNT(*) FROM member_metric')->fetchColumn(),
+        'eight metric rows per member');
 
     assertTrue(
         $staged + $applied < 10.0,

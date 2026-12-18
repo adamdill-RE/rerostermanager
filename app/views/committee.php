@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 /**
  * The Committee Dashboard (spec 7.3) — the 7.1 dashboard computed per group,
- * rolled up by division, then area, then team, with the four metric bars
- * beside the three columns that actually distinguish one team from another.
+ * rolled up by division, then area, then team, with a compact column per
+ * requirement in effect (Phase 15: seven, in two groups) beside the three
+ * columns that actually distinguish one team from another.
  *
  * THREE COLLAPSIBLE LEVELS, WITHOUT JAVASCRIPT — AND WITHOUT <details>
  *
@@ -65,8 +66,19 @@ declare(strict_types=1);
 
 use Rerm\Roster\CommitteePage;
 use Rerm\Roster\Metric;
+use Rerm\Roster\MetricGroup;
 use Rerm\Roster\MetricStatus;
+use Rerm\Roster\Scoring;
 use Rerm\View;
+
+/**
+ * Which requirements count this show year (Phase 15, spec-v2 §25.2): a
+ * column for each, under its group's heading, and none for a requirement
+ * Rodeo Houston has not reported yet.
+ *
+ * @var Scoring $scoring
+ */
+$scoring = $committee['scoring'];
 
 $number = static fn (int $n): string => number_format($n);
 
@@ -225,16 +237,29 @@ $flat = $committee['level'] === 'teams';
         <?php } ?>
     </caption>
     <thead>
-        <tr>
-            <th scope="col"<?= $sortState('name') ?>><?= $sortHeader('name', 'Group') ?></th>
-            <th scope="col" class="num"<?= $sortState('members') ?>><?= $sortHeader('members', 'Members') ?></th>
-            <?php foreach (Metric::scored() as $metric) { ?>
-                <th scope="col" class="num"<?= $sortState($metric->value) ?>><?= $sortHeader($metric->value, $metric->shortLabel()) ?></th>
+        <?php /* Two header rows (Phase 15, spec-v2 §25.6): the group names span
+                 their requirement columns, so seven narrow columns read as
+                 Primary and Other rather than as seven. Hidden with the rest
+                 of the head on a phone, where each cell carries its label. */ ?>
+        <tr class="groups">
+            <th scope="col" rowspan="2"<?= $sortState('name') ?>><?= $sortHeader('name', 'Group') ?></th>
+            <th scope="col" rowspan="2" class="num"<?= $sortState('members') ?>><?= $sortHeader('members', 'Members') ?></th>
+            <?php foreach (MetricGroup::cases() as $group) {
+                $span = count($scoring->inGroup($group));
+                if ($span === 0) {
+                    continue;
+                } ?>
+                <th scope="colgroup" colspan="<?= e((string) $span) ?>" class="gh"><?= e($group->label()) ?></th>
             <?php } ?>
-            <th scope="col" class="num"<?= $sortState('improved') ?>><?= $sortHeader('improved', 'Newly met') ?></th>
-            <th scope="col" class="num"<?= $sortState('unassigned') ?>><?= $sortHeader('unassigned', 'Unassigned') ?></th>
-            <th scope="col" class="num"<?= $sortState('no_officer') ?>><?= $sortHeader('no_officer', 'No officer') ?></th>
-            <th scope="col" class="num"<?= $sortState('contact') ?>><?= $sortHeader('contact', 'Never contacted') ?></th>
+            <th scope="col" rowspan="2" class="num"<?= $sortState('improved') ?>><?= $sortHeader('improved', 'Newly met') ?></th>
+            <th scope="col" rowspan="2" class="num"<?= $sortState('unassigned') ?>><?= $sortHeader('unassigned', 'Unassigned') ?></th>
+            <th scope="col" rowspan="2" class="num"<?= $sortState('no_officer') ?>><?= $sortHeader('no_officer', 'No officer') ?></th>
+            <th scope="col" rowspan="2" class="num"<?= $sortState('contact') ?>><?= $sortHeader('contact', 'Never contacted') ?></th>
+        </tr>
+        <tr>
+            <?php foreach ($scoring->metrics() as $metric) { ?>
+                <th scope="col" class="num mh"<?= $sortState($metric->value) ?> title="<?= e($metric->label()) ?>"><?= $sortHeader($metric->value, $metric->shortLabel()) ?></th>
+            <?php } ?>
         </tr>
     </thead>
     <tbody>
@@ -297,16 +322,19 @@ foreach ($committee['rows'] as $row) {
             : e($number($members)),
         '</td>';
 
-    foreach (Metric::scored() as $metric) {
+    foreach ($scoring->metrics() as $metric) {
         $card = $row['metrics'][$metric->value];
-        // The share beside the count (Phase 10.4): a bar three characters
-        // wide carries no scale, and 12/40 against 51/85 is a division in
-        // the reader's head. Whole percent; a group of nobody has none.
+        // The share first and the count under it (Phase 15): seven columns
+        // at a desk leave each about four characters wide, and the percent
+        // is the figure that compares a 27-member team with an 85-member
+        // one (Phase 10.4). The fraction stays, small, and the bar under
+        // both carries the status mix. A group of nobody has no share.
         echo '<td class="metric" data-label="', e($metric->shortLabel()), '">',
+            '<span class="mn"><b>',
+            $members > 0 ? e((string) (int) round((int) $card['complete'] * 100 / $members)) . '%' : '&mdash;',
+            '</b><small>', e($number((int) $card['complete'])), '/', e($number($members)), '</small></span>',
             View::bar($card['statuses'], $members),
-            '<span class="mn">', e($number((int) $card['complete'])), '/', e($number($members)),
-            $members > 0 ? ' &middot; ' . e((string) (int) round((int) $card['complete'] * 100 / $members)) . '%' : '',
-            '</span></td>';
+            '</td>';
     }
 
     // Requirements the last import moved to Y for this group (Phase 10.5):
@@ -344,10 +372,17 @@ foreach ($committee['rows'] as $row) {
             division its members belong to &mdash; division is a property of
             the member, not of the team, and seven teams span two.
         </dd>
-        <dt>The four requirements</dt>
+        <dt>The requirements</dt>
         <dd>
-            How many of the group the official roster shows complete, out of
-            its members, with a bar in the same order as My Roster Status:
+            One column per requirement Rodeo Houston reports, under its group
+            &mdash; <?= e(MetricGroup::Primary->label()) ?>: <?= e(MetricGroup::Primary->definition()) ?>
+            <?= e(MetricGroup::Other->label()) ?>: <?= e(MetricGroup::Other->definition()) ?>
+            <?php if ($scoring->missing() !== []) { ?>
+                Not yet in the roster Rodeo Houston sends, so not a column:
+                <?= e(implode(', ', array_map(static fn (Metric $m): string => $m->label(), $scoring->missing()))) ?>.
+            <?php } ?>
+            Each shows the share of the group the official roster shows complete,
+            the count under it, and a bar in the same order as My Roster Status:
             <?php $words = [];
             foreach (MetricStatus::ladder() as $s) { $words[] = $s->label(); }
             echo e(implode(', ', $words)); ?>.

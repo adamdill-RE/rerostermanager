@@ -368,20 +368,40 @@ team, unless an Admin sets an explicit scope override.
 
 ---
 
-## The four metrics, and the fifth
+## The seven requirements in two groups, and the eighth
 
-| App name | Export column | Values |
-| --- | --- | --- |
-| HLSR Dues | `Show Dues` | Y / N |
-| Committee Dues | `Committee Dues` | Y / N |
-| Indemnity | `Indemnity` | Y / N |
-| Background Check | `Background Check Completed` | Y / N |
-| *Harassment Training* | `Harassment prevention training` | Y / N / **blank** |
+| Group | App name | Export column | Values |
+| --- | --- | --- | --- |
+| Primary Compliance Items | HLSR Dues | `Show Dues` | Y / N |
+| Primary Compliance Items | Committee Dues | `Committee Dues` | Y / N |
+| Primary Compliance Items | Indemnity | `Indemnity` | Y / N |
+| Primary Compliance Items | Background Check | `Background Check Completed` | Y / N |
+| Other Compliance Items | Legal Name Verified | `Legal Name Verified` | Y / N |
+| Other Compliance Items | Code of Conduct | `Code of Conduct` | Y / N (since the 2026-27 export) |
+| Other Compliance Items | Handbook Acknowledged | `Handbook Acknowledged` | **not in any export yet** (V2-51) |
+| — | *Harassment Training* | `Harassment prevention training` | Y / N / **blank** |
+
+Phase 15 (spec-v2 §25). `Rerm\Roster\Metric::scored()` is the seven, the
+Primary group then the Other; the group is a property of the metric
+(`Metric::group()`, `Rerm\Roster\MetricGroup`) and is spelled nowhere else.
+**Fully Complete is all seven — of those in effect.** A scored requirement
+is **in effect for a show year once any member has a Y or an N for it**
+(`Rerm\Roster\Scoring::forYear()`), so the Handbook's missing column holds
+nobody back and Code of Conduct was chased from the day it arrived. Every
+figure — the banner, the two group bands, the cards, the export's Fully
+column, the Result word, the log sheet's "everything still open", the
+Committee Dashboard's columns, the filter buttons — iterates
+`Scoring::metrics()` rather than `Metric::scored()`, and says in words which
+requirements it left out. The exclusion is committee-wide: a member with no
+row on a requirement that *is* in effect is still Not reported, and
+outstanding. A requirement not in effect is a muted card on My Roster
+Status and a muted chip on the member card, and the day its column appears
+it is scored with no code change.
 
 Harassment training is **tri-state** — 1,716 of 1,954 rows are blank, which is
-not the same as N. It is imported and displayed but is **not** one of the four
-scored metrics and does not enter any completion percentage. Blank renders as
-"Not reported", never as a failure.
+not the same as N. It is imported and displayed but is **not** one of the
+seven scored metrics and does not enter any completion percentage. Blank
+renders as "Not reported", never as a failure.
 
 ### Imported truth vs. tracked progress
 
@@ -429,6 +449,26 @@ Open/No Contact, Reported Complete and Member Handling, so four chips fit one
 line of a phone card (spec 8.2); the full word rides in the chip's title and
 is spelled everywhere else. It is a shorter form of one vocabulary, never a
 second one — `label()` is still the only place the owner's words are spelled.
+**And since Phase 15 a chip names its requirement**: `View::metricChip()`
+draws `Metric::abbr()` in bold inside it (HLSR, Cmte, Indem, BG Chk, Legal,
+Conduct, Handbook — eight characters at most) beside the chip word, with the
+full name and word in the title. **Every list shows two cells, Primary and
+Other, and only what is open**: `View::groupCell()` lists the open
+requirements of the group as those chips, or one green *All complete*, or
+*not reported yet* for a group nothing is reported on — seven chips per row
+fit neither a 360px card nor the 78rem table, and the ones that need reading
+are the open ones. The member card is the one screen that lists all seven.
+`Metric::shortLabel()` (HLSR, Committee, Indemnity, Bg Check, Legal Name,
+Conduct, Handbook) is for buttons and table headers; `label()` for
+everything else.
+
+**Under the cards, one button per requirement in effect** (spec-v2 §25.5):
+`open=<metric>` or `open=<group>` on My Roster Status narrows the list to
+the members open on it, forces the working set, and leaves the cards alone;
+the count on each button is the card's own; it rides on every link and
+through the log sheet's return; a value not in effect is no filter at all;
+and on a phone the buttons sit outside the fold the cards are in. It can
+only ever narrow — it is applied after scope, mode and team.
 
 **Every notice comes through `View::notice()`**, with one vocabulary — Done,
 Note, Stopped — rendered by the layout inside the sticky bar with
@@ -511,7 +551,10 @@ Full analysis in `docs/data-findings.md`. The load-bearing facts:
 - **Dead columns in this export** — `Badge Released` (all N), `Badge Released
   Date`, `Badge Issue Date`, `Eligible for Service History`, `Eligibility
   Updated By` (all empty), `LTC Applied` (all N). Imported to columns that
-  exist but are not surfaced in any screen until they carry data.
+  exist but are not surfaced in any screen until they carry data. **The
+  2026-27 export populates the three badge columns** (`docs/data-findings.md`
+  §11); they are still not surfaced (V2-54). That export also adds `Code of
+  Conduct` (34 columns, 1,828 rows) — see the requirements table above.
 
 Phone numbers arrive uniformly as `(555) 555-0100`. Keep the imported string
 for display and an E.164 form for `tel:`/`sms:` — same two-column pattern as
@@ -527,8 +570,8 @@ table in `docs/spec-v1.md` §6.6.
 
 **HLSR owns — every import overwrites, unconditionally:**
 title · team · division · names · address · phone · phone type · email ·
-the four metric `imported` values · harassment training · rookie ·
-in-other-committees · legal-name-verified · badge pickup
+the seven metric `imported` values (legal-name-verified among them since
+Phase 15) · harassment training · rookie · in-other-committees · badge pickup
 
 **We own — no import ever writes these:**
 Allowed User grants and who made them · scope overrides · passwords and
@@ -906,6 +949,7 @@ Each phase ends shippable. `docs/spec-v1.md` carries the detail through 8.7,
 | **14.8 · The email log, and the people a team is waiting for** | `email_log` (`015_email_log.sql`) written by the Mailer on every attempt — purpose, reason, recipient, subject, transport, outcome and the interlock or error — and `/email-log` (Admin, on `view_audit_log`, read-only) to read it; and **ghost rows** on View My Roster and My Roster Status whenever the screen is a team view: every RCF addition the roster has not yet answered, from a kept form's line or a request in the chain, dashed and chipped *Pending RCF*, counted nowhere | An Admin answers "did Bob get the email" from a screen, and a Captain sees the recruit whose RCF went in last month beside the team they are joining, marked as not yet on the HLSR roster |
 | **14.9 · Routed by an Admin** | `route_rcf_entries` (Admin / Everywhere, its own row) and **Route to** on Create RCF Requests: an Admin's grid written pending with a chosen account in the approval flow — grouped as the Admin themselves where drawn, the chain for the loaded sub-committee, and the rest of the flow — and carried up that account's chain by the same approve; its own audit verb, its own notice wording, the Admin still the requester | An Admin files a Captain's emailed resignation under their own name and the team's Vice Chairman, Division Vice Chairman and Division Chairman still sign it off in turn, without anybody being signed in as |
 | **14.10 · The member cells, and the reason that never arrived** | Three refusals on both grid screens, by row and in words: a filled row about nobody, a name standing in `HLS&R no.` beside a name in `Member name`, and a number the visible roster does not answer with no name typed; and the **remove reason** kept — it had been blanked on every removal since Phase 9 by a string-against-int comparison — on the form, on the request and on every list | A Division Chairman never again receives a form with two names and no number, a number and no name, or a resignation with no reason, and the officer learns which row and why before it goes anywhere |
+| **15 · Seven requirements in two groups** | `Legal Name Verified`, `Code of Conduct` and `Handbook Acknowledged` scored beside the four as the **Other Compliance Items** (`016_compliance_groups.sql`); a requirement counts once Rodeo Houston reports it for anyone (`Rerm\Roster\Scoring`); My Roster Status gains a band per group with its own figure and a row of filter buttons under the cards, one per requirement in effect; every list shows two cells of open items as chips that name their requirement; the Committee Dashboard gains three columns under a two-row header; the member card lists all seven | A Captain sets a team, taps *Conduct 4*, and is looking at exactly the four people who have not acknowledged it — and nobody is held back by a column Rodeo Houston has not sent yet |
 | **10.x · v2** | Recruiting and retention automation; multi-year contact history (OI-12) | see `docs/spec-v2.md` |
 
 Phases 4 and 5 are the product. Everything before them is plumbing and

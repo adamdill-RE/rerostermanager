@@ -38,7 +38,7 @@ declare(strict_types=1);
  */
 
 use Rerm\Csrf;
-use Rerm\Roster\Metric;
+use Rerm\Roster\MetricGroup;
 use Rerm\View;
 
 $number = static fn (int $n): string => number_format($n);
@@ -51,6 +51,8 @@ $bucketLabels = [
 ];
 
 $teamId  = $assign['team_id'];
+/** Which requirements count this show year (Phase 15). @var Rerm\Roster\Scoring $scoring */
+$scoring = $assign['scoring'];
 $counts  = $assign['counts'];
 $bucket  = $assign['bucket'];
 $isOpen  = (bool) $year['is_open'];
@@ -311,8 +313,8 @@ $href = static function (array $overrides = []) use ($app, $assign): string {
                 <?php if ($canAct) { ?><th scope="col"><span class="vh">Select</span></th><?php } ?>
                 <th scope="col">Name</th>
                 <th scope="col">Title</th>
-                <?php foreach (Metric::scored() as $metric) { ?>
-                    <th scope="col"><?= e($metric->shortLabel()) ?></th>
+                <?php foreach (MetricGroup::cases() as $group) { ?>
+                    <th scope="col" title="<?= e($group->label()) ?>"><?= e($group->shortLabel()) ?></th>
                 <?php } ?>
                 <th scope="col">Last contact</th>
                 <?php if ($bucket !== 'unassigned') { ?><th scope="col">Officers</th><?php } ?>
@@ -348,9 +350,11 @@ $href = static function (array $overrides = []) use ($app, $assign): string {
             // reads top-down as its own hierarchy rather than alphabetically.
             echo '<td class="title" data-label="Title">', e($row['title']), '</td>';
 
-            foreach (Metric::scored() as $metric) {
-                echo '<td class="metric" data-label="', e($metric->shortLabel()), '">',
-                    View::chip($row['statuses'][$metric->value]), '</td>';
+            // What is still open in each group (Phase 15, spec-v2 §25.4), or
+            // "All complete" — the same two cells every list carries.
+            foreach (MetricGroup::cases() as $group) {
+                echo '<td class="metric grp" data-label="', e($group->shortLabel()), '">',
+                    View::groupCell($row['statuses'], $group, $scoring), '</td>';
             }
 
             if ($row['last_contact'] === null) {

@@ -141,7 +141,12 @@ final class AssignPage
             }
         }
 
+        $scoring = Scoring::forYear($this->pdo, $showYearId);
+
         $common = [
+            // Which requirements count this show year (Phase 15): the two
+            // group cells on every row, and what "outstanding" means.
+            'scoring'         => $scoring,
             'can_choose_team' => $canChooseTeam,
             'teams'           => $teams,
             'team_sort'       => $teamSort,
@@ -203,7 +208,7 @@ final class AssignPage
         $page   = min(max(1, (int) ($input['page'] ?? 1)), $pages);
         $offset = ($page - 1) * $size;
 
-        $rows = $this->rows($where, $bind, $bucket, $showYearId, $size, $offset);
+        $rows = $this->rows($where, $bind, $bucket, $showYearId, $size, $offset, $scoring);
 
         $sel = is_string($input['sel'] ?? null) && in_array($input['sel'], self::SELECTIONS, true)
             ? $input['sel']
@@ -306,7 +311,8 @@ final class AssignPage
         string $bucket,
         int $showYearId,
         int $size,
-        int $offset
+        int $offset,
+        Scoring $scoring
     ): array {
         [$has, $bindHas]       = EligibleOfficers::memberHasAssignment('m', 'pa', $showYearId);
         [$broken, $bindBroken] = EligibleOfficers::memberHasBrokenAssignment('m', 'pb', $showYearId);
@@ -356,20 +362,15 @@ final class AssignPage
             $contacted = $member['last_contact_at'] !== null;
 
             $statuses = [];
-            $complete = 0;
             foreach (Metric::scored() as $metric) {
                 $values = $metrics[$id][$metric->value] ?? null;
                 // MetricStatus::derive() is the only place spec 5.4 exists;
                 // no status is re-derived here or in the view.
-                $status = MetricStatus::derive(
+                $statuses[$metric->value] = MetricStatus::derive(
                     $values['imported_value'] ?? 'unknown',
                     $values['progress'] ?? 'not_started',
                     $contacted
                 );
-                $statuses[$metric->value] = $status;
-                if ($status === MetricStatus::Complete) {
-                    $complete++;
-                }
             }
 
             $rows[] = [
@@ -386,8 +387,9 @@ final class AssignPage
                 'title'        => (string) $member['title'],
                 'statuses'     => $statuses,
                 // What "Select all outstanding" means, decided here rather
-                // than in the view: outstanding on at least one of the four.
-                'outstanding'  => $complete !== count(Metric::scored()),
+                // than in the view: outstanding on at least one requirement
+                // in effect (Phase 15, Scoring).
+                'outstanding'  => !$scoring->fully($statuses),
                 'last_contact' => $member['last_contact_at'] !== null
                     ? (string) $member['last_contact_at']
                     : null,

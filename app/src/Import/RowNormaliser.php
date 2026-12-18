@@ -55,15 +55,26 @@ final class RowNormaliser
      * @var array<string, string>
      */
     public const METRICS = [
-        'hlsr_dues'           => HeaderMap::SHOW_DUES,
-        'committee_dues'      => HeaderMap::COMMITTEE_DUES,
-        'indemnity'           => HeaderMap::INDEMNITY,
-        'background_check'    => HeaderMap::BACKGROUND_CHECK,
-        'harassment_training' => HeaderMap::HARASSMENT_TRAINING,
+        'hlsr_dues'             => HeaderMap::SHOW_DUES,
+        'committee_dues'        => HeaderMap::COMMITTEE_DUES,
+        'indemnity'             => HeaderMap::INDEMNITY,
+        'background_check'      => HeaderMap::BACKGROUND_CHECK,
+        'legal_name_verified'   => HeaderMap::LEGAL_NAME_VERIFIED,
+        'code_of_conduct'       => HeaderMap::CODE_OF_CONDUCT,
+        'handbook_acknowledged' => HeaderMap::HANDBOOK_ACKNOWLEDGED,
+        'harassment_training'   => HeaderMap::HARASSMENT_TRAINING,
     ];
 
-    /** The four that enter a completion percentage. @var array<int, string> */
-    public const SCORED_METRICS = ['hlsr_dues', 'committee_dues', 'indemnity', 'background_check'];
+    /**
+     * The seven that enter a completion percentage (Phase 15): the four
+     * Primary Compliance Items and the three Other Compliance Items.
+     *
+     * @var array<int, string>
+     */
+    public const SCORED_METRICS = [
+        'hlsr_dues', 'committee_dues', 'indemnity', 'background_check',
+        'legal_name_verified', 'code_of_conduct', 'handbook_acknowledged',
+    ];
 
     /**
      * Column widths, so a long value is shortened rather than raising.
@@ -284,7 +295,9 @@ final class RowNormaliser
             // than an empty string it has to interpret.
             'email' => $email === '' ? null : $email,
 
-            'legal_name_verified' => self::flag($headers->value($row, HeaderMap::LEGAL_NAME_VERIFIED)),
+            // `Legal Name Verified` is a scored requirement since Phase 15
+            // and travels in metrics(), not here: member.legal_name_verified
+            // stays as a column and is no longer written.
             'is_rookie'           => self::flag($headers->value($row, HeaderMap::ROOKIE)),
             'in_other_committees' => self::flag($headers->value($row, HeaderMap::IN_OTHER_COMMITTEES)),
             'badge_pickup_person' => self::text(
@@ -320,7 +333,7 @@ final class RowNormaliser
     }
 
     /**
-     * The five metric values on a row, keyed by the `metric` ENUM.
+     * The eight metric values on a row, keyed by the `metric` ENUM.
      *
      * @param array<int, string> $row
      *

@@ -588,7 +588,9 @@ test('the export header row is HeaderMap plus what the app generated', function 
         count(HeaderMap::EXPORTED),
         'EXPORTED is KNOWN minus Name, and nothing else'
     );
-    assertSame(31, count(HeaderMap::EXPORTED), 'thirty-one of the export\'s thirty-three columns');
+    // 33 since Phase 15: the 2026-27 export's Code of Conduct, and Handbook
+    // Acknowledged ahead of the export that will carry it.
+    assertSame(33, count(HeaderMap::EXPORTED), 'thirty-three of the export\'s thirty-five columns');
 
     // Every exported header is a HeaderMap constant, never a string typed
     // twice.
@@ -597,8 +599,8 @@ test('the export header row is HeaderMap plus what the app generated', function 
         assertTrue(in_array($column, $constants, true), "{$column} is a HeaderMap constant");
     }
 
-    // The four SCORED metrics get four columns each; harassment training gets
-    // one. It is not one of the four and has no progress workflow (spec 5.4),
+    // The seven SCORED metrics get four columns each; harassment training gets
+    // one. It is not scored and has no progress workflow (spec 5.4),
     // so an empty "Progress By" column for it would suggest one exists.
     foreach (Metric::scored() as $metric) {
         foreach ([' Status', ' Progress', ' Progress By', ' Progress At'] as $suffix) {
@@ -614,7 +616,7 @@ test('the export header row is HeaderMap plus what the app generated', function 
         'the fifth metric is shown, never scored'
     );
 
-    assertSame(55, count($headers), 'the export is 55 columns');
+    assertSame(33 + 7 * 4 + 1 + 7, count($headers), 'the export is 69 columns');
     assertSame(count($headers), count(array_unique($headers)), 'no column name appears twice');
 });
 

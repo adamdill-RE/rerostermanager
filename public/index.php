@@ -933,6 +933,11 @@ function dashboard_return_query(array $input): string
         'assigned' => ['none'],
         // The search term (Phase 10.2), bounded like Designate Users' own.
         'q'        => ['text' => 120],
+        // The requirement filter (Phase 15): a scored metric, or a group.
+        'open'     => array_merge(
+            array_map(static fn (Rerm\Roster\Metric $m): string => $m->value, Rerm\Roster\Metric::scored()),
+            array_map(static fn (Rerm\Roster\MetricGroup $g): string => $g->value, Rerm\Roster\MetricGroup::cases())
+        ),
         'page'     => ['int' => 1],
         'size'     => ['int' => 0],
     ]);

@@ -3172,3 +3172,258 @@ one-team scope does not reach the number she typed.
 | V2-48 | Should the number cell be **numeric-only on a phone** (`inputmode`), so a name cannot be typed into it at all? | No: §19.1 lets a name typed into the number cell find the number through the list's labels, and that is how an officer who knows a name and not a number works. The refusal names the cell instead. |
 | V2-49 | Should a number the roster does not answer be **looked up committee-wide**, name filled in, for a removal of somebody who has already been dropped? | Not yet: it would show a Vice Chairman a name outside her scope. The officer who is removing them knows the name. |
 | V2-50 | Should the two existing requests in the capture be **corrected in place** by an Admin? | No: a request is a record (§15). Return and resubmit. |
+
+---
+
+## 25. Seven requirements in two groups, and the filter under the cards
+
+Phase 15. One request from the owner, on the day the 2026-27 roster was
+imported: *"Up to this point we have cards throughout the app that track
+Fully Complete and the four attributes. We need to rethink this and instead
+show Fully Complete on seven attributes — the four existing plus Legal Name
+Verified, Code of Conduct Acknowledged and Handbook Acknowledged — and then
+figure out a way to display a stat on Primary Compliance Items (the four
+existing) and Other Compliance Items (the three new). We also need to update
+our table to show status. Whenever we show cards and a list of stats for
+people we need to add seven buttons under the cards to allow someone to set a
+team up top and then filter down to those people who haven't done a certain
+thing."* UX, he said, is critical, and the design below was researched before
+it was built.
+
+### 25.1 What the 2026-27 export carries
+
+Measured against the roster imported on 2026-12-18 (counts only, as
+`docs/data-findings.md` §11 records them): 1,828 rows and **34 columns**.
+One column is new — **`Code of Conduct`**, between `Indemnity` and
+`Background Check Completed`, `Y` for 1,704 members and `N` for 124, never
+blank. **`Legal Name Verified`** has been in every export (`Y` 1,790, `N`
+38) and was imported to a column on `member` that no screen read. **There
+is no Handbook column.** Rodeo Houston has said one is coming; what it will
+be called is a guess (`Handbook Acknowledged`, OI V2-51) until a file
+carries it.
+
+So the application has to be right about three requirements with three
+different histories: one it has always carried and never scored, one that
+arrived this week, and one that does not exist yet. The rule in §25.2 is
+the answer to all three.
+
+### 25.2 A requirement counts once Rodeo Houston reports it for anyone
+
+`Rerm\Roster\Metric::scored()` is now **seven**, in two groups, and the group
+is a property of the metric (`Metric::group()`, `Rerm\Roster\MetricGroup`):
+
+| Group | Requirements | Export columns |
+| --- | --- | --- |
+| **Primary Compliance Items** | HLSR Dues · Committee Dues · Indemnity · Background Check | `Show Dues` · `Committee Dues` · `Indemnity` · `Background Check Completed` |
+| **Other Compliance Items** | Legal Name Verified · Code of Conduct · Handbook Acknowledged | `Legal Name Verified` · `Code of Conduct` · `Handbook Acknowledged` |
+
+Harassment training stays the unscored eighth (OI-3 is unchanged).
+
+If Fully Complete simply meant "Complete on all seven", nobody on the
+committee would be fully complete until Rodeo Houston added a Handbook
+column, every member would be one short, and the figure would read 0% for
+a reason no officer could do anything about. If instead the three new ones
+were left out until all three existed, Code of Conduct — already reported
+for every member — would be chased on no screen. So the rule is neither:
+
+> **A scored requirement is in effect for a show year once any member has a
+> `Y` or an `N` for it in that year.** Everything that counts iterates the
+> requirements in effect, and says in words which ones it left out.
+
+`Rerm\Roster\Scoring` is the one place it is decided. `forYear()` is one
+`GROUP BY metric` over `member_metric` for the year, filtered to `Y`/`N`;
+`metrics()` is the list in effect in display order, `missing()` the rest,
+`inGroup()` a group's slice; `complete()`, `fully()` and `open()` count a
+member's statuses over that list and nothing else; `phrase()` is the
+headline's words — *all seven requirements*, *all six requirements Rodeo
+Houston reports*, *both requirements Rodeo Houston reports*. Before the
+first import of a year nothing has a value and an empty answer falls back
+to all seven, which is the honest reading of an empty roster. The class is
+pure apart from `forYear()`, so a test proves the counting with `of()` and
+no database.
+
+Two things do **not** change. A member with no row for a requirement that
+*is* in effect is still `unknown` → *Not reported* → outstanding: decided 4's
+rule that nobody vanishes holds, and the exclusion is committee-wide, never
+per member. And `MetricStatus::derive()` is untouched — the five words and
+the effective-status table (spec-v1 §5.4) are exactly what they were; there
+are simply more of them per person.
+
+Every figure the application prints now goes through it: Fully Complete and
+the cards on My Roster Status, the group figures (§25.3), the Fully column on
+the export, `ContactOutcome::summarise()`'s Result word (open means not
+Complete *among the requirements in effect*), the log sheet's *For
+everything still open* and its per-requirement selects (`LogContact`
+iterates `Scoring::forYear()`, so an answer is never written for a
+requirement nobody is reported on), the Committee Dashboard's columns, and
+the member card. A requirement not in effect appears on exactly two
+screens, as a thing that is missing: a muted card on My Roster Status
+(*Not in the roster Rodeo Houston sends yet. Not counted until it is.*)
+and a muted chip on the member card with the same note. The day the column
+appears in an export it is read, stored, scored and drawn with no code
+change.
+
+### 25.3 My Roster Status: one headline, two bands, seven cards
+
+The cards had always been one strip of four under one Fully Complete
+banner. Seven of them in one strip is a wall, and it answers neither of
+the two questions a Captain actually asks — *is the gap dues or paperwork?*
+and *who do I call?* — so the dashboard is now three layers:
+
+1. **Fully Complete**, the one headline, unchanged in shape: *N of M members
+   have met all six requirements Rodeo Houston reports*, the outstanding
+   count, the `SinceImport` line, the two-segment bar. Its definition names
+   the requirements in effect and the ones left out.
+2. **Two bands**, one per group, each a bordered section: the group's name
+   (a `<details>` popover with its definition), *N of M complete on all four
+   requirements* / *all three*, the outstanding count, a two-segment bar, and
+   then the group's cards — exactly the cards there have always been, with
+   their status breakdown, their `+n since the import` line and their links
+   into the list. The Other band's three cards sit three across at a desk
+   where the Primary band's four sit four across, and a requirement not in
+   effect keeps its place as a muted card, so the omission is read rather
+   than wondered about.
+3. **The filter buttons** (§25.5), and then the list.
+
+On a phone the two bands are inside the fold Phase 10.3 drew (`fold-cards`):
+the Fully Complete banner stays above it, the strip beside the *Show* label
+names each requirement in effect with its outstanding count, and the
+buttons sit **outside** the fold, because on a 360px screen the buttons are
+how the list is worked and the cards are what somebody opens to understand
+why. Everything folds back on the next page turn exactly as before.
+
+`StatusPage::page()` returns the same `dashboard` array with `groups` beside
+`cards`: per group, the in-effect metric values, how many of the group's
+requirements are in effect and how many there are, the fully-complete
+count and the outstanding count (zero, deliberately, for a group nothing is
+reported on — nobody is outstanding on it). Each card carries `group` and
+`in_effect`; a card not in effect counts its outstanding as zero.
+
+### 25.4 Every list: two cells, open items only, the requirement in the chip
+
+Four chip columns became seven, and seven chips per row fit neither a 360px
+card nor the 78rem table — a row of seven *Complete* chips is also seven
+things to read that say nothing. So every list that showed the four
+(My Roster Status, View My Roster, Assign Officers) shows **two cells,
+Primary and Other**, and each cell lists **only what is open** in its
+group, in order, or one green **All complete**. A row's width is now its
+problems rather than its successes, which is what an officer scanning a
+list is looking for; a group with nothing in effect yet reads *not
+reported yet* rather than claiming completion.
+
+A chip therefore has to say *which* requirement as well as *what state*, so
+`View::metricChip()` draws the requirement's shortest name in bold inside
+the chip beside the chip word Phase 10.3 chose — **Indem** Open, **Cmte**
+Handling, **Conduct** Reported — and carries the full name and the full
+word in its `title`. The names are `Metric::abbr()`: HLSR, Cmte, Indem,
+BG Chk, Legal, Conduct, Handbook, every one eight characters or fewer so
+three of them share one line of a phone card. `Metric::shortLabel()` is
+the medium form (HLSR, Committee, Indemnity, Bg Check, Legal Name,
+Conduct, Handbook) for buttons, the fold strip and the Committee
+Dashboard's headers; `label()` is still the only place the full name is
+spelled. The chip word is unchanged — the same one vocabulary, one level
+shorter where it has to be, never a second one. `View::groupCell()` is the
+one function every list calls, handed the row's statuses, the group and
+the `Scoring`, so the cell and the figures beside it cannot disagree.
+
+The member card (`/member`) is the one screen that lists the complete ones
+too: all seven, by group, each as the same chip, with the harassment
+training row beneath as before.
+
+### 25.5 The buttons: *set a team up top, then who has not done a thing*
+
+Under the cards, above the list, one row of buttons: **Any requirement**
+and one per requirement in effect, each carrying its outstanding count in
+the view — the card's own figure. They are links in a GET (`open=<metric>`
+or `open=<group>`), styled as the toggle buttons the screen already has,
+wrapping two to a row on a phone at the control height; the one in force
+is the solid one with `aria-current`. Pressing one narrows the list to the
+members open on that requirement, forces the working set (`show=
+outstanding` — a requirement filter is never an "include the complete"
+view), retitles the list *Open on Code of Conduct*, and leaves the cards
+alone: the cards describe the view the team picker set, the button
+describes the list under them. A group band's headline is also a button,
+in effect: `open=primary` or `open=other` lists everyone not complete on
+every in-effect requirement of that group.
+
+Five rules, each tested:
+
+- **It narrows only.** `StatusPage` applies it after scope, mode, team,
+  contact and assignment, as one more `array_filter` over the candidates,
+  so it can never reach a member the view could not. A term that is not a
+  requirement in effect or a group with something in effect is no filter
+  at all — ignored, not an error — so a bookmarked `open=handbook_acknowledged`
+  degrades to the plain list the day before the column exists and works the
+  day after.
+- **The count on the button is the card's.** Both are `outstanding` of the
+  same card array, derived from the same statuses, so the number a Captain
+  taps is the number of rows they get.
+- **It rides on every link.** `$href` carries it on the mode toggle, the
+  team picker, the search form's hidden fields, the pager and the card
+  links; the log-contact sheet's `return` carries it through the 303 so an
+  officer lands back on the filtered list at the row they logged; and
+  `dashboard_return_query()` whitelists it as the enum's values and the
+  groups' names, nothing else.
+- **No button for a requirement nobody is reported on.** The buttons are
+  `Scoring::metrics()`, so Handbook has none until it has a column.
+- **Outside the fold.** On a phone the cards fold and the buttons stay.
+
+The team is set where it always was: the team picker above (spec-v2 §4),
+which narrows the scope the cards, the buttons and the list all describe.
+
+### 25.6 The Committee Dashboard: seven columns under two headers
+
+The roll-up gains three columns and its header gains a row: *Primary
+Compliance Items* spans four and *Other Compliance Items* spans the in-effect
+Other columns, the requirement names (`shortLabel()`) beneath, and the
+fixed columns (Group, Members, Newly met, Unassigned, No officer, Never
+contacted) `rowspan` both. Seven figures across a 78rem table leave each
+about four characters, so a cell is now the **share first**, bold, with the
+fraction small beneath it and the two-segment bar under both — the same
+three facts as before, stacked instead of in a line. On a phone every
+cell already became a labelled block; the label is the requirement's
+short name, two blocks to a row. Only requirements in effect get a
+column (`CommitteePage` reads `Scoring::forYear()` and the tally is keyed
+by it), the sort keys cover all seven, the share sort and the drill-downs
+are unchanged, and the definitions fold names both groups and what, if
+anything, is not yet reported.
+
+### 25.7 The import, the export and the schema
+
+`HeaderMap` gains `CODE_OF_CONDUCT` (`Code of Conduct`, where the file
+puts it) and `HANDBOOK_ACKNOWLEDGED` (`Handbook Acknowledged`, a guess —
+V2-51); both are known, exported and **optional**, so the 2025-26 header
+row still imports and so does the current one without a Handbook column.
+`RowNormaliser::METRICS` is eight and `SCORED_METRICS` seven, and a test
+holds them equal to the enum. `legal_name_verified` is read as a metric
+now and no longer written to `member.legal_name_verified`; the column
+stays (a migration never drops one) and `Importer::OWNED_FIELDS` no longer
+names it, so `import_change` records it under the metric like the other
+six. Migration `016_compliance_groups.sql` widens the `member_metric.metric`
+ENUM by the three values; it is schema, so not atomic, and the first
+import after it writes the new rows for everybody it lists. The export
+writes all three from the metric rows (`Y`, `N`, or blank for unknown) in
+the file's own column order — 33 columns out, as 33 come in.
+
+### 25.8 What it never does
+
+- Score harassment training. OI-3 stands.
+- Count a requirement for one member and not another. In effect is a
+  property of the show year.
+- Change what a chip word means, or add a sixth status. More chips, the
+  same five words.
+- Widen a list. `open=` is a filter under scope, mode and team, and the
+  outsider a Senior Officer cannot see is not in any of them.
+- Touch `contact_log`, progress, or anything we own. A metric that arrives
+  for the first time is `imported` only; its progress row starts where
+  every other one does.
+
+### 25.9 Open items raised
+
+| # | Question | Assumption today |
+| --- | --- | --- |
+| V2-51 | What will Rodeo Houston **call the Handbook column**? | `Handbook Acknowledged`, matched by name like every header. If the file spells it otherwise, `HeaderMap::HANDBOOK_ACKNOWLEDGED` is one constant to change, and until then the column reads as absent — unknown for everybody, scored for nobody — which is the designed state. |
+| V2-52 | Should the Committee Dashboard's **default sort** stay *never contacted* now that there are seven requirement columns? | Yes. The call list is still the job; a requirement column sorts by its outstanding count or share on request, as before. |
+| V2-53 | Should `member.legal_name_verified` be **dropped** now that the value lives in `member_metric`? | Not by migration: columns are never dropped. It is simply no longer written, and nothing reads it. |
+| V2-54 | The badge columns (`Badge Released`, `Badge Released Date`, `Badge Issue Date`) are **populated** in the 2026-27 export for the first time (§25.1). Surface them? | Not in this phase. They are imported as they always were; a badge screen is a separate request. |
+| V2-55 | Should **Any requirement** be the default button, or should the list open on the Primary group? | Any requirement: the working set has always been "outstanding on anything", and a Captain's first call is the person with the most open, whichever group it is in. |

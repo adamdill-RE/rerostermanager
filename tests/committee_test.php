@@ -42,6 +42,7 @@ use Rerm\Migrator;
 use Rerm\Roster\AssignPage;
 use Rerm\Roster\CommitteePage;
 use Rerm\Roster\Metric;
+use Rerm\Roster\MetricGroup;
 use Rerm\Roster\MetricStatus;
 use Rerm\Roster\StatusPage;
 use Rerm\Routes;
@@ -90,7 +91,8 @@ test('every sort key the URL may spell is a whitelist entry, and the default is 
     // a coincidence of this implementation.
     assertSame(
         ['contact', 'unassigned', 'no_officer', 'members', 'improved', 'name',
-            'hlsr_dues', 'committee_dues', 'indemnity', 'background_check'],
+            'hlsr_dues', 'committee_dues', 'indemnity', 'background_check',
+            'legal_name_verified', 'code_of_conduct', 'handbook_acknowledged'],
         CommitteePage::sortKeys()
     );
 
@@ -382,7 +384,10 @@ function cd_fixture(): array
         ]);
         $id = (int) $pdo->lastInsertId();
 
-        foreach (Metric::scored() as $i => $metric) {
+        // The fixture spells the four Primary requirements; the three Other
+        // ones get no row, so they are not in effect for this year and every
+        // figure is over the four — Scoring's rule, under test here too.
+        foreach (MetricGroup::Primary->metrics() as $i => $metric) {
             $insertMetric->execute([
                 ':member' => $id,
                 ':year'   => $year,
@@ -736,8 +741,10 @@ test('the four metric bars count the spec 5.4 statuses, never a second copy of t
     assertSame(6, (int) $committee['outstanding']);
     assertSame(5, (int) $committee['statuses'][MetricStatus::Outstanding->value]);
 
-    // The four scored metrics, and only those: harassment training is
-    // imported and displayed, never scored (spec 5.4, OI-3).
+    // The scored metrics IN EFFECT, and only those (Phase 15): the fixture
+    // reports the four Primary ones, so the three Other ones are no column,
+    // and harassment training is imported and displayed, never scored
+    // (spec 5.4, OI-3).
     assertSame(
         ['hlsr_dues', 'committee_dues', 'indemnity', 'background_check'],
         array_keys($row['metrics'])
@@ -1535,5 +1542,7 @@ test('by=share sorts a requirement column by the share complete, and the cell pr
     $html = cd_render($page);
     assertTrue(str_contains($html, 'share complete'), 'the toggle');
     assertTrue(str_contains($html, 'by=share'), 'and the state on the links');
-    assertSame(1, preg_match('/\d+\/\d+ &middot; \d+%/', $html), 'the percent beside the count');
+    // The share first, the count under it (Phase 15): seven columns at a
+    // desk leave each about four characters wide.
+    assertSame(1, preg_match('/<span class="mn"><b>\d+%<\/b><small>\d+\/\d+<\/small><\/span>/', $html), 'the percent above the count');
 });

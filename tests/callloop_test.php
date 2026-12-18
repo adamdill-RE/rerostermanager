@@ -330,8 +330,8 @@ test('the open sheet carries the row\'s Call, Text and Email on the row\'s own t
 
     // Both screens pass the row.
     foreach (['dashboard', 'roster'] as $view) {
-        assertTrue(preg_match('/\$row\[\'statuses\'\],\s*9,\s*\[\'links\' => \$links\] \+ \$row\s*\)/', cl_source('app/views/' . $view . '.php')) === 1,
-            $view . '.php hands the sheet the row and its links');
+        assertTrue(preg_match('/\$row\[\'statuses\'\],\s*7,\s*\[\'links\' => \$links, \'scoring\' => \$scoring\] \+ \$row\s*\)/', cl_source('app/views/' . $view . '.php')) === 1,
+            $view . '.php hands the sheet the row, its links and the requirements in effect');
     }
 });
 
@@ -345,7 +345,13 @@ test('the dashboard folds its controls and its cards below 720px, and nothing ab
 
     assertTrue(str_contains($view, 'id="fold-find" class="fold vh"'), 'the controls fold');
     assertTrue(str_contains($view, 'id="fold-cards" class="fold vh"'), 'the cards fold');
-    assertTrue(str_contains($view, '<div class="cards folded">'));
+    assertTrue(str_contains($view, '<label for="fold-cards" class="fold-label">'));
+    assertTrue(preg_match('/<\/label>\s*<div class="folded">/', $view) === 1, 'the group bands and their cards are what folds');
+    // The filter buttons (Phase 15) stand OUTSIDE the fold: on a phone the
+    // cards fold and the buttons are how the list is worked.
+    $foldEnd = strpos($view, '<nav class="toggle filters"');
+    assertTrue($foldEnd !== false && $foldEnd > strpos($view, '<div class="folded">'), 'the buttons follow the fold');
+    assertTrue(substr_count(substr($view, strpos($view, '<div class="folded">'), $foldEnd - strpos($view, '<div class="folded">')), '</section>') === 1, 'and sit after the bands close');
     assertTrue(str_contains($view, 'class="skip" href="#list"'), 'and the lede offers the way past them');
 
     // Open whenever something inside is in force: a search, a chosen team.

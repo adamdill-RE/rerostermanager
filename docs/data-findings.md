@@ -22,7 +22,7 @@ it before writing import, permission or assignment code.
 | 5 | `First Name` | 1954 | 1038 | import |
 | 6 | `Last Name` | 1954 | 1223 | import |
 | 7 | `Preferred Name` | 980 | 672 | **import — use it in every list** |
-| 8 | `Legal Name Verified` | 1954 | 2 | import, not surfaced in v1 |
+| 8 | `Legal Name Verified` | 1954 | 2 | import; **scored since Phase 15** (§11) |
 | 9 | `Subcommittee 1` | 1954 | **96** | **Team** |
 | 10 | `Subcommittee 2` | 1902 | 2 | **junk** — `Tba 9` ×1898, `Lifetime` ×4 |
 | 11 | `Subcommittee 3` | 1882 | 4 | **Division** — 72 blank |
@@ -532,3 +532,46 @@ fiction). Both are chosen so the rule needs no exceptions, and CI enforces it.
 | ~~OI-5~~ | Do the 72 division-less members belong somewhere, or is blank correct? | **Closed: a real `(No Division)` row** — scopeable, groupable, exported as blank. See §4a. |
 | **OI-6** | Is `Badge Pickup Person` (972 values) operationally useful? | Imported, not surfaced. |
 | **OI-7** | Does a "team roster" import name its team in the file, or is it chosen in the UI? | Chosen in the UI and confirmed against the file's contents. |
+
+---
+
+## 11. Addendum: the 2026-27 export (measured 2026-12-18)
+
+The roster Rodeo Houston sent for the 2026-27 show year, imported on
+2026-12-18, was read for its header row and its value counts only — no row
+was copied out and none is named here, for §9.5's reasons. What changed
+against the 2025-26 file in §1:
+
+| What | 2025-26 | 2026-27 |
+| --- | ---: | ---: |
+| Data rows | 1,954 | **1,828** |
+| Columns | 33 | **34** |
+| `Code of Conduct` | *(no column)* | **new**, between `Indemnity` and `Background Check Completed`: `Y` 1,704 · `N` 124 · blank 0 |
+| `Legal Name Verified` | `Y`/`N`, not surfaced | `Y` 1,790 · `N` 38 — now a scored requirement |
+| `Handbook Acknowledged` | *(no column)* | *(no column)* — promised, not delivered; see spec-v2 V2-51 |
+| `Badge Released` | all `N` | `Y` 1,808 · `N` 20 |
+| `Badge Released Date` | empty | 1,808 filled |
+| `Badge Issue Date` | empty | 1,624 filled |
+| `Subcommittee 1` blank | 0 | **1** row |
+| `Subcommittee 2` blank | 52 | 110 |
+
+Three consequences, all taken in Phase 15 (`docs/spec-v2.md` §25):
+
+- **Seven scored requirements in two groups.** `Legal Name Verified`, `Code
+  of Conduct` and the not-yet-delivered `Handbook Acknowledged` are the
+  *Other Compliance Items*; the original four are the *Primary*. A
+  requirement counts once any member has a `Y` or an `N` for it in the
+  show year, so the Handbook's absence holds nobody back and Code of
+  Conduct is chased from the day it arrived.
+- **Three "dead" columns are alive.** `Badge Released`, `Badge Released
+  Date` and `Badge Issue Date` carry data for the first time. They were
+  always imported; §1's instruction — surface none until one carries data —
+  now has its condition met for three of them, and no screen reads them yet
+  (V2-54).
+- **One member with no team.** A single blank `Subcommittee 1` is new. The
+  import already stores a blank team as `NULL` and lists the row as
+  `(no team)` in its diff, so nothing had to change; it is noted so the
+  next reader of §4 knows the roster now contains one.
+
+`Harassment prevention training` is still tri-state and still unscored
+(OI-3); its counts were not re-measured.

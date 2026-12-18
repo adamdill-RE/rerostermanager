@@ -101,7 +101,7 @@ final class Importer
         'first_name', 'last_name', 'preferred_name', 'full_name', 'prefix',
         'address', 'city', 'state', 'zip',
         'phone', 'phone_e164', 'phone_type', 'email',
-        'legal_name_verified', 'is_rookie', 'in_other_committees', 'badge_pickup_person',
+        'is_rookie', 'in_other_committees', 'badge_pickup_person',
         'badge_released', 'ltc_applied', 'badge_released_date_raw', 'badge_issue_date_raw',
         'eligible_for_service_history_raw', 'eligibility_updated_by_raw',
     ];

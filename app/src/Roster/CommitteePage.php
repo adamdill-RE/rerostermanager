@@ -103,7 +103,7 @@ final class CommitteePage
     }
 
     /**
-     * Every sort key the URL may spell, fixed columns then the four metrics.
+     * Every sort key the URL may spell, fixed columns then the seven metrics.
      *
      * @return array<int, string>
      */
@@ -237,7 +237,12 @@ final class CommitteePage
         /** @var array<string, array<int, true>> $teamsOf */
         $teamsOf = [];
 
-        $scoredCount = count(Metric::scored());
+        // Which requirements count this show year (Phase 15): the tally
+        // carries a status for each of them and for no other, so a column
+        // for a requirement no export has reported yet is never drawn with
+        // every team at 0%.
+        $scoring     = Scoring::forYear($this->pdo, $showYearId);
+        $scoredCount = $scoring->count();
 
         foreach ($members as $member) {
             $id         = (int) $member['id'];
@@ -251,14 +256,14 @@ final class CommitteePage
             $areasOf[$divisionId][$areaKey] = $areaKey;
             $teamsOf[$areaPath][$teamId]    = true;
 
-            $divisionTally[$divisionId] ??= self::emptyTally();
-            $areaTally[$areaPath]       ??= self::emptyTally();
-            $teamTally[$teamPath]       ??= self::emptyTally();
+            $divisionTally[$divisionId] ??= self::emptyTally($scoring);
+            $areaTally[$areaPath]       ??= self::emptyTally($scoring);
+            $teamTally[$teamPath]       ??= self::emptyTally($scoring);
 
             $isContacted = isset($contacted[$id]);
 
             $statuses = [];
-            foreach (Metric::scored() as $metric) {
+            foreach ($scoring->metrics() as $metric) {
                 $values = $metrics[$id][$metric->value] ?? null;
                 // No metric row means no import has covered this member for
                 // this item: 'unknown', which derives to Not reported — never
@@ -379,6 +384,7 @@ final class CommitteePage
         if ($level === 'teams') {
             return [
                 'rows'          => self::flatTeams($teamTally, $divisions, $teams, $sort, $dir, $by),
+                'scoring'       => $scoring,
                 'level'         => 'teams',
                 'sort'          => $sort,
                 'dir'           => $dir,
@@ -485,6 +491,7 @@ final class CommitteePage
 
         return [
             'rows'          => $rows,
+            'scoring'       => $scoring,
             'level'         => 'tree',
             'sort'          => $sort,
             'dir'           => $dir,
@@ -633,11 +640,11 @@ final class CommitteePage
         return $rows;
     }
 
-    /** A zero tally: the four metrics with every status at nought. */
-    private static function emptyTally(): array
+    /** A zero tally: every requirement in effect with every status at nought. */
+    private static function emptyTally(Scoring $scoring): array
     {
         $metrics = [];
-        foreach (Metric::scored() as $metric) {
+        foreach ($scoring->metrics() as $metric) {
             $statuses = [];
             foreach (MetricStatus::cases() as $status) {
                 $statuses[$status->value] = 0;

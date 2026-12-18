@@ -120,8 +120,16 @@ test('the log form offers one answer for everything open when more than one is, 
     assertSame(3, substr_count($form, 'name="progress_all"'), 'three radios: no change, handling, reported');
     assertTrue(str_contains($form, 'name="progress_all" value="" checked'), 'no change by default');
     assertTrue(str_contains($form, '<details class="pgeach">'), 'the per-metric selects fold');
-    assertSame(4, substr_count($form, 'name="progress['), 'and are all still there');
-    assertTrue(str_contains($form, 'For everything still open (HLSR, Committee, Indemnity, Bg Check)'));
+    assertSame(7, substr_count($form, 'name="progress['), 'and are all still there');
+    assertTrue(str_contains($form, 'For everything still open (HLSR, Committee, Indemnity, Bg Check, Legal Name, Conduct, Handbook)'));
+
+    // With a Scoring (Phase 15) only the requirements in effect are asked
+    // about: a requirement no export has reported yet is nobody's open item.
+    $four = View::logContactForm('/x/log-contact', '', 7, $allOpen, [
+        'scoring' => Rerm\Roster\Scoring::of(Rerm\Roster\MetricGroup::Primary->metrics()),
+    ]);
+    assertSame(4, substr_count($four, 'name="progress['), 'four in effect, four selects');
+    assertTrue(!str_contains($four, 'progress[handbook_acknowledged]'));
 
     $oneOpen = $allOpen;
     foreach (Metric::scored() as $metric) {
