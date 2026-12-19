@@ -348,7 +348,7 @@ $href = static function (array $overrides = []) use ($app, $assign): string {
 
             // The export's own word for what they do. Sorted on, so the team
             // reads top-down as its own hierarchy rather than alphabetically.
-            echo '<td class="title" data-label="Title">', e($row['title']), '</td>';
+            echo '<td class="title" data-label="Title">', View::memberTitle($row['title'], $row['is_rookie']), '</td>';
 
             // What is still open in each group (Phase 15, spec-v2 §25.4), or
             // "All complete" — the same two cells every list carries.

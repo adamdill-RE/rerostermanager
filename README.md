@@ -20,7 +20,22 @@ file copy.
 
 ### For the next session
 
-This branch is **1.15.0**: Phase 15, seven requirements in two groups
+This branch is **1.15.1**: Phase 15.1, the rookie on every list and who is
+in this view (`docs/spec-v2.md` §26) — the owner's next request, the same
+week. **A rookie reads "Committee Member, Rookie"** on every list, through
+one `View::memberTitle()`, and their row on the two rosters is marked with
+a Rodeo Orange rule and a faint wash beside the word; the **Committee
+Dashboard has a Rookies column** beside Members, within it, drilling to
+`rookie=yes` on My Roster Status (a drill-down filter like
+`contact=never`); and both rosters carry a **headcount tile** — Members,
+Officers (Assistant Captain and above, by title level), Rookies, Lifetime
+(the export's three Lifetime titles) — over exactly the people the list
+shows, with Rookies linking to them where the screen has the filter.
+`Rerm\Roster\Headcount` is the one query. No migration; `is_rookie` has
+been imported since Phase 2 and nothing here writes. After Deploy HEAD
+Commit: footer at 1.15.1, open View My Roster on a phone and find the
+marked rows, then the Committee Dashboard's Rookies column and tap one.
+Before it, `main` was **1.15.0**: Phase 15, seven requirements in two groups
 (`docs/spec-v2.md` §25) — one request from the owner on the day the 2026-27
 roster was imported. **The committee is now scored on seven requirements**:
 the four it has always been chased on are the *Primary Compliance Items*,

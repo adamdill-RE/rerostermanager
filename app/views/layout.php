@@ -422,6 +422,39 @@ tbody.member:target > tr.entry > td:first-child,
 tbody.member:target > tr:first-child > td:first-child,
 tr:target > td:first-child { box-shadow: inset 4px 0 0 var(--rodeo-orange); }
 
+/* --- Rookies (Phase 15.1, spec-v2 §26.1) ------------------------------------
+   A member the export marks Rookie reads ", Rookie" after their title on
+   every list, and their row is marked so the eye finds them in a team of
+   sixty: a rule of Rodeo Orange down the left edge and the lightest wash
+   of it behind the row. Accent only, never text, and never the only
+   signal: the word is in the row. The :target rule above still wins on
+   the row that was just changed, which is the one the officer is reading. */
+.roster tbody.member.rookie > tr.entry > td:first-child { box-shadow: inset 4px 0 0 var(--rodeo-orange); }
+.roster tbody.member.rookie > tr.entry > td { background: rgba(239, 118, 34, .07); }
+.roster tbody.member.rookie:target > tr.entry > td:first-child { box-shadow: inset 4px 0 0 var(--rodeo-orange), inset 8px 0 0 var(--surface); }
+.rk { font-weight: 700; color: var(--action-orange); }
+
+/* --- The headcount tile (Phase 15.1, spec-v2 §26.3) -------------------------
+   Four figures over the people the screen shows, in one row at every
+   width: a 360px phone gives each about 85px, which four digits and one
+   word fit. The number leads, the word is under it. */
+.headcount {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: .5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: .6rem .5rem;
+    margin: 0 0 .75rem;
+    text-align: center;
+}
+.headcount .hc b { display: block; font-size: 1.35rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.headcount .hc span { display: block; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.headcount .hc a { text-decoration: none; display: block; }
+.headcount .hc a b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.headcount .hc a span { color: var(--muted); }
+
 .lede { color: var(--muted); margin: 0 0 1.5rem; }
 
 .card {

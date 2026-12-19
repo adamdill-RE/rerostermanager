@@ -79,6 +79,15 @@ final class TitleMap
         'Past Committee Chairman'  => 'member',
     ];
 
+    /**
+     * The Lifetime titles, as the export spells them (Phase 15.1, spec-v2
+     * §26.3): the Headcount tile's fourth figure. Members, with no login;
+     * listed here so the tile and the import agree on the spelling.
+     *
+     * @var array<int, string>
+     */
+    public const LIFETIME = ['Lifetime Committeemen', 'Lifetime Vice Presidents', 'Lifetime Director'];
+
     /** A default scope that is the officer's whole division (spec 4.3). */
     public const BREADTH_DIVISION = 'division';
 

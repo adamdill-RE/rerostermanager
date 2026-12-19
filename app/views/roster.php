@@ -217,6 +217,10 @@ $number = static fn (int $n): string => number_format($n);
     </div>
 <?php } else { ?>
 
+    <?php /* Who is in the view (Phase 15.1, spec-v2 §26.3): members,
+             officers, rookies, lifetime, over the same people as the list. */ ?>
+    <?= View::headcount($roster['headcount']) ?>
+
     <p class="lede">
         Showing <?= e($number((int) $roster['from'])) ?>&ndash;<?= e($number((int) $roster['to'])) ?>
         of <?= e($number((int) $roster['total'])) ?> members
@@ -277,10 +281,14 @@ $number = static fn (int $n): string => number_format($n);
         $cardUrl = $app->url('member') . '?from=roster&back=' . rawurlencode($returnState) . '&id=';
 
         foreach ($roster['rows'] as $row) {
-            echo '<tbody class="member" id="m', e((string) $row['id']), '"><tr class="entry">';
+            // A rookie's row is marked as well as worded (Phase 15.1): the
+            // title under the name reads "Committee Member, Rookie".
+            echo '<tbody class="member', $row['is_rookie'] ? ' rookie' : '', '" id="m', e((string) $row['id']), '"><tr class="entry">';
             echo '<td class="who"><a class="card-link" href="', e($cardUrl), e((string) $row['id']), '">',
                 e($row['display_name']), '</a>',
-                ' <span class="sub">', e($row['member_number']), '</span></td>';
+                ' <span class="sub">', e($row['member_number']),
+                $row['title'] !== '' || $row['is_rookie'] ? ' &middot; ' . View::memberTitle($row['title'], $row['is_rookie']) : '',
+                '</span></td>';
             echo '<td data-label="Team">',
                 e($row['team_name'] !== '' ? $row['team_name'] : '(no team)'), '</td>';
 

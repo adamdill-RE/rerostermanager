@@ -344,6 +344,16 @@ function rt_fixture(): array
         "UPDATE member SET phone_type = 'HOME' WHERE member_number = :n",
         [':n' => $special['home']]
     );
+    // A rookie and a Lifetime title (Phase 15.1): the word on the row, the
+    // mark, and the headcount tile.
+    $update(
+        'UPDATE member SET is_rookie = 1 WHERE member_number = :n',
+        [':n' => $special['plain']]
+    );
+    $update(
+        "UPDATE member SET title = 'Lifetime Committeemen', title_level = 'member' WHERE member_number = :n",
+        [':n' => $special['called']]
+    );
 
     $memberId = static function (string $number) use ($pdo): int {
         $read = $pdo->prepare('SELECT id FROM member WHERE member_number = :n');
@@ -878,6 +888,40 @@ function rt_render(array $input, bool $open = true): string
 
     return (string) ob_get_clean();
 }
+
+test('a rookie reads ", Rookie" after their title and the row is marked; the tile counts the view', function (): void {
+    // Phase 15.1 (spec-v2 §26). The roster never showed the title; it does
+    // now, under the name, because "Committee Member, Rookie" is a sentence
+    // that needs its first half.
+    $fixture = rt_fixture();
+    $special = $fixture['special'];
+    $rows    = rt_team10_rows();
+
+    assertSame(true, $rows[$special['plain']]['is_rookie']);
+    assertSame(false, $rows[$special['called']]['is_rookie']);
+    assertSame('Lifetime Committeemen', $rows[$special['called']]['title']);
+    assertSame('Captain', $rows['RTOFF0001']['title']);
+
+    $page = rt_page(rt_user(Level::Officer, $fixture['division10'], $fixture['team10']), ['size' => 100]);
+    assertSame($page['total'], $page['headcount']['members'], 'members is the whole view');
+    assertSame(1, $page['headcount']['officers'], 'the Captain');
+    assertSame(1, $page['headcount']['rookies']);
+    assertSame(1, $page['headcount']['lifetime']);
+
+    // A search narrows the tile with the list.
+    $found = rt_page(rt_user(Level::Officer, $fixture['division10'], $fixture['team10']), ['q' => $special['plain']]);
+    assertSame(['members' => 1, 'officers' => 0, 'rookies' => 1, 'lifetime' => 0], $found['headcount']);
+
+    $html = rt_render(['size' => 100]);
+    assertSame(1, substr_count($html, '<tbody class="member rookie"'), 'one rookie on the team, one marked row');
+    assertSame(1, preg_match('/' . preg_quote($special['plain'], '/') . ' &middot; <span class="rk">Rookie<\/span><\/span>/', $html),
+        'a blank title and the flag read Rookie alone');
+    assertTrue(str_contains($html, 'RTOFF0001 &middot; Captain</span>'), 'the Captain reads Captain under the name');
+    assertTrue(str_contains($html, '&middot; Lifetime Committeemen</span>'));
+    assertTrue(str_contains($html, '<div class="headcount" role="group"'), 'the tile');
+    assertSame(1, preg_match('/<b>1<\/b> <span>Rookies<\/span>/', $html));
+    assertTrue(!preg_match('/<a href="[^"]*"><b>\d+<\/b> <span>Rookies/', $html), 'the roster has no rookie filter, so no link');
+});
 
 test('which row\'s sheet is open is decided in RosterPage, as an int, like the dashboard', function (): void {
     $f       = rt_fixture();

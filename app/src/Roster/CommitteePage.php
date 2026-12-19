@@ -76,7 +76,7 @@ final class CommitteePage
      * no sort key reaches a SQL string at all, which is a stronger version
      * of the RosterPage::SORTS rule rather than an exception to it.
      */
-    public const SORTS = ['contact', 'unassigned', 'no_officer', 'members', 'improved', 'name'];
+    public const SORTS = ['contact', 'unassigned', 'no_officer', 'members', 'rookies', 'improved', 'name'];
 
     /**
      * Never contacted, descending (spec 7.3, decided 1). At 50–65% of the
@@ -139,7 +139,7 @@ final class CommitteePage
         // ------------------------------------------------------------------
 
         $read = $this->pdo->prepare(
-            "SELECT m.id, m.division_id, m.team_id FROM member m WHERE {$where}"
+            "SELECT m.id, m.division_id, m.team_id, m.is_rookie FROM member m WHERE {$where}"
         );
         $read->execute($bind);
         $members = $read->fetchAll();
@@ -286,6 +286,9 @@ final class CommitteePage
                 'assigned'  => isset($assigned[$id]),
                 'contacted' => $isContacted,
                 'noOfficer' => $noOfficer,
+                // The export's Rookie column (Phase 15.1): the Rookies
+                // figure beside Members, a headcount within the group.
+                'rookie'    => (int) ($member['is_rookie'] ?? 0) === 1,
                 'statuses'  => $statuses,
                 'improved'  => $flips[$id] ?? 0,
             ];
@@ -654,6 +657,7 @@ final class CommitteePage
 
         return [
             'members'         => 0,
+            'rookies'         => 0,
             'unassigned'      => 0,
             'no_officer'      => 0,
             'never_contacted' => 0,
@@ -676,6 +680,9 @@ final class CommitteePage
     private static function apply(array &$tally, array $facts, int $scoredCount): void
     {
         $tally['members']++;
+        if ($facts['rookie'] ?? false) {
+            $tally['rookies']++;
+        }
         if (!$facts['assigned']) {
             $tally['unassigned']++;
         }

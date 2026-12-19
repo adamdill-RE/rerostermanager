@@ -110,7 +110,7 @@ final class DroppedPage
         // LIMIT fails on the native protocol.
         $read = $this->pdo->prepare(
             'SELECT m.id, m.member_number, m.first_name, m.last_name, m.preferred_name,'
-            . ' m.title, m.phone, m.phone_e164, m.phone_type, m.email,'
+            . ' m.title, m.is_rookie, m.phone, m.phone_e164, m.phone_type, m.email,'
             . ' t.name AS team_name, d.name AS division_name,'
             . ' b.id AS batch_id, b.started_at AS dropped_at, b.mode AS batch_mode,'
             . ' b.filename AS batch_filename,'
@@ -136,6 +136,7 @@ final class DroppedPage
                     (string) $row['member_number']
                 ),
                 'title'         => (string) $row['title'],
+                'is_rookie'     => (int) ($row['is_rookie'] ?? 0) === 1,
                 'team_name'     => (string) ($row['team_name'] ?? ''),
                 'division_name' => (string) $row['division_name'],
 
