@@ -138,6 +138,9 @@ final class StatusPage
         $divisionFilter = (int) ($input['division'] ?? 0);
         $contactFilter  = ($input['contact'] ?? '') === 'never';
         $assignedFilter = ($input['assigned'] ?? '') === 'none';
+        // Rookies only (Phase 15.1, spec-v2 §26.2): the Committee
+        // Dashboard's Rookies figure drills here, and the tile's own.
+        $rookieFilter   = ($input['rookie'] ?? '') === 'yes';
 
         // ------------------------------------------------------------------
         // The team picker (Phase 10), for a caller whose scope holds more
@@ -171,7 +174,7 @@ final class StatusPage
         // nor offered: a control that could quietly alter the group is the
         // one thing spec 7.3's rule cannot survive. The banner's "Show my
         // whole roster" is the way out, and the picker is there afterwards.
-        $drilled = $divisionFilter > 0 || $contactFilter || $assignedFilter;
+        $drilled = $divisionFilter > 0 || $contactFilter || $assignedFilter || $rookieFilter;
 
         $teamOptions = TeamFilter::inScope($this->pdo, $user);
         $teamChoice  = TeamFilter::choose(
@@ -216,6 +219,11 @@ final class StatusPage
             [$hasAny, $bindHasAny] = EligibleOfficers::memberHasAssignment('m', 'flt', $showYearId);
             $where .= " AND NOT {$hasAny}";
             $bind  += $bindHasAny;
+        }
+
+        if ($rookieFilter) {
+            // The export's Rookie column, as the last import wrote it.
+            $where .= ' AND m.is_rookie = 1';
         }
 
         // ------------------------------------------------------------------
@@ -495,6 +503,9 @@ final class StatusPage
                 // Per group (Phase 15): members complete on every requirement
                 // of the group in effect, and how many of the group count.
                 'groups'         => $groups,
+                // Who is in the view (Phase 15.1): members, officers,
+                // rookies, lifetime, over the same WHERE as the cards.
+                'headcount'      => Headcount::count($this->pdo, $where, $bind),
                 // What the last import did for exactly these people (Phase
                 // 10.5): the same WHERE the cards were counted through.
                 'since'          => $this->since($where, $bind),
@@ -540,6 +551,7 @@ final class StatusPage
                 'teams'         => $teamFilter,
                 'contact'       => $contactFilter ? 'never' : null,
                 'assigned'      => $assignedFilter ? 'none' : null,
+                'rookie'        => $rookieFilter ? 'yes' : null,
                 // A TEAM ALONE NO LONGER LIGHTS THE BANNER (Phase 10). The
                 // banner says "you are seeing a slice somebody linked you to"
                 // and offers the one way out; a team is now a choice this
@@ -644,7 +656,7 @@ final class StatusPage
         // matter: an officer working a list of calls needs to know which of
         // these people already hold a job.
         $read = $this->pdo->prepare(
-            'SELECT m.id, m.title, m.phone, m.phone_e164, m.phone_type, m.email, t.name AS team_name'
+            'SELECT m.id, m.title, m.is_rookie, m.phone, m.phone_e164, m.phone_type, m.email, t.name AS team_name'
             . ' FROM member m LEFT JOIN team t ON t.id = m.team_id'
             . " WHERE m.id IN ({$places})"
         );
@@ -675,8 +687,10 @@ final class StatusPage
                     (string) $member['last_name'],
                     (string) $member['member_number']
                 ),
-                // The imported title, as Rodeo Houston spells it.
+                // The imported title, as Rodeo Houston spells it, and the
+                // Rookie flag beside it (Phase 15.1).
                 'title'         => (string) ($detail['title'] ?? ''),
+                'is_rookie'     => (int) ($detail['is_rookie'] ?? 0) === 1,
                 'team_name'     => (string) ($detail['team_name'] ?? ''),
                 'statuses'      => $candidate['statuses'],
                 'fully'         => $candidate['fully'],

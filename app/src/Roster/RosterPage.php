@@ -148,6 +148,7 @@ final class RosterPage
         $read = $this->pdo->prepare(
             'SELECT m.id, m.member_number, m.first_name, m.last_name, m.preferred_name,'
             . ' m.phone, m.phone_e164, m.phone_type, m.email, m.division_id, m.team_id,'
+            . ' m.title, m.is_rookie,'
             . ' t.name AS team_name, d.name AS division_name, lc.last_contact_at'
             . ' FROM member m'
             . ' LEFT JOIN team t ON t.id = m.team_id'
@@ -195,6 +196,10 @@ final class RosterPage
                     (string) $member['last_name'],
                     (string) $member['member_number']
                 ),
+                // The imported title and the Rookie flag (Phase 15.1): the
+                // row reads "Committee Member, Rookie" and is marked.
+                'title'         => (string) ($member['title'] ?? ''),
+                'is_rookie'     => (int) ($member['is_rookie'] ?? 0) === 1,
                 'team_name'     => (string) ($member['team_name'] ?? ''),
                 'division_name' => (string) $member['division_name'],
                 'phone'         => (string) $member['phone'],
@@ -231,6 +236,9 @@ final class RosterPage
 
         return [
             'rows'             => $rows,
+            // Who is in the view (Phase 15.1): members, officers, rookies,
+            // lifetime — over the same predicate as the list.
+            'headcount'        => Headcount::count($this->pdo, $where, $bind),
             // Which requirements count this show year (Phase 15): the two
             // group cells and the log sheet draw from it.
             'scoring'          => Scoring::forYear($this->pdo, $showYearId),

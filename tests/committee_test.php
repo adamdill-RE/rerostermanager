@@ -90,7 +90,7 @@ test('every sort key the URL may spell is a whitelist entry, and the default is 
     // FROM a list, because "it cannot reach SQL today" is not a rule, it is
     // a coincidence of this implementation.
     assertSame(
-        ['contact', 'unassigned', 'no_officer', 'members', 'improved', 'name',
+        ['contact', 'unassigned', 'no_officer', 'members', 'rookies', 'improved', 'name',
             'hlsr_dues', 'committee_dues', 'indemnity', 'background_check',
             'legal_name_verified', 'code_of_conduct', 'handbook_acknowledged'],
         CommitteePage::sortKeys()
@@ -398,6 +398,12 @@ function cd_fixture(): array
 
         $members[$key] = ['id' => $id, 'number' => $number];
     }
+
+    // Three rookies (Phase 15.1): two on Reed Road Parking Team A in CD
+    // Satellites, one in CD Bus Ops — the Rookies column and its drill.
+    $pdo->prepare('UPDATE member SET is_rookie = 1 WHERE id IN (:a, :b, :c)')->execute([
+        ':a' => $members['a2']['id'], ':b' => $members['a3']['id'], ':c' => $members['b1']['id'],
+    ]);
 
     // One account, so contacts and assignments have an author. The officer's
     // ELIGIBILITY comes from title_level, not from this row (spec 5.2:
@@ -1252,6 +1258,48 @@ function cd_links(string $html): array
     );
 }
 
+test('Rookies is a headcount within Members, summed up the tree, sortable, and it drills to exactly them', function (): void {
+    // Phase 15.1 (spec-v2 §26.2). Members is everyone; Rookies is the
+    // export's Rookie column counted within them — 40 and 6, not 34 and 6.
+    $f    = cd_fixture();
+    $user = cd_executive();
+
+    $page = cd_page($user, ['division' => $f['divisions']['A'], 'area' => 'Reed Road']);
+    $a    = cd_row($page, 'division', 'CD Satellites Division');
+    assertSame(9, (int) $a['members']);
+    assertSame(2, (int) $a['rookies'], 'a2 and a3');
+    $park = cd_row($page, 'team', 'Reed Road Parking Team A CD');
+    assertSame(4, (int) $park['members'], 'a1, a2, a3 and the Captain — still four');
+    assertSame(2, (int) $park['rookies']);
+    assertSame(1, (int) cd_row($page, 'division', 'CD Bus Ops Division')['rookies'], 'b1');
+    assertSame(0, (int) cd_row($page, 'division', 'CD (No Division)')['rookies']);
+
+    // Sortable like every count column, descending first.
+    $sorted = cd_page($user, ['sort' => 'rookies', 'dir' => 'desc']);
+    assertSame('rookies', $sorted['sort']);
+    assertSame('CD Satellites Division', $sorted['rows'][0]['name']);
+
+    // The figure lands on exactly the people it counted.
+    $status  = StatusPage::fromApp($GLOBALS['rerm_app']);
+    $numbers = static function (array $page): array {
+        $seen = array_map(static fn (array $r): string => (string) $r['member_number'], $page['rows']);
+        sort($seen);
+
+        return $seen;
+    };
+    $expected = [$f['members']['a2']['number'], $f['members']['a3']['number']];
+    sort($expected);
+    assertSame($expected, $numbers($status->page($user, $f['year'], cd_drill($a, ['show' => 'all', 'rookie' => 'yes']))));
+    assertSame($expected, $numbers($status->page($user, $f['year'], cd_drill($park, ['show' => 'all', 'rookie' => 'yes']))));
+
+    // The column is drawn beside Members, with its definition.
+    $html = cd_render($page);
+    assertTrue(str_contains($html, '>Rookies</a>'), 'a sortable Rookies header');
+    assertTrue(strpos($html, '>Members</a>') < strpos($html, '>Rookies</a>'), 'next to Members');
+    assertTrue(str_contains($html, 'data-label="Rookies"'));
+    assertTrue(str_contains($html, '<dt>Rookies</dt>'), 'and what it means');
+});
+
 test('every drill-down link carries mode=team, in the URL where it is visible', function (): void {
     // Spec 7.3 decided 4, and the trap Phase 6 created: spec 7.1 defaults to
     // My members the moment an officer holds an assignment, so a Senior
@@ -1291,12 +1339,13 @@ test('a figure links only where spec 7.1 can reproduce it', function (): void {
 
     assertTrue($has($links, "team[0]={$team}&show=all&contact=never"), 'never contacted drills to contact=never');
     assertTrue($has($links, "team[0]={$team}&show=all&assigned=none"), 'unassigned drills to assigned=none');
+    assertTrue($has($links, "team[0]={$team}&show=all&rookie=yes"), 'rookies drill to rookie=yes (Phase 15.1)');
 
     // show=all on both, because spec 7.1's list defaults to outstanding-only
     // and a fully complete member who has never been contacted would be
     // counted by the figure and missing from the list it landed on.
     foreach ($links as $href) {
-        if (str_contains($href, 'contact=never') || str_contains($href, 'assigned=none')) {
+        if (str_contains($href, 'contact=never') || str_contains($href, 'assigned=none') || str_contains($href, 'rookie=yes')) {
             assertTrue(str_contains($href, 'show=all'), "a triage drill-down that hides members: {$href}");
         }
     }
@@ -1401,7 +1450,7 @@ test('the return whitelist names every filter that has to travel', function (): 
     ), 'the dashboard return whitelist is where it was');
 
     foreach ([
-        "'mode'", "'show'", "'division'", "'team'", "'contact'", "'assigned'", "'page'", "'size'",
+        "'mode'", "'show'", "'division'", "'team'", "'contact'", "'assigned'", "'rookie'", "'page'", "'size'",
     ] as $key) {
         assertTrue(str_contains($matches[1], $key), "the whitelist does not carry {$key}");
     }

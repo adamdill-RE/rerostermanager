@@ -68,7 +68,7 @@ $entryHtml = static function (array $entry) use ($app, $contactTypes): string {
 <h1><?= e((string) $member['display_name']) ?></h1>
 <p class="lede">
     <?= e((string) $member['member_number']) ?><?php
-    if ($member['title'] !== '') { ?> &middot; <?= e((string) $member['title']) ?><?php }
+    if ($member['title'] !== '' || $member['is_rookie']) { ?> &middot; <?= View::memberTitle((string) $member['title'], (bool) $member['is_rookie']) ?><?php }
     if ($member['team_name'] !== '') { ?> &middot; <?= e((string) $member['team_name']) ?><?php } ?>
     &middot; <?= e((string) $member['division_name']) ?>
     &middot; show year <?= e((string) $year['label']) ?>

@@ -120,8 +120,8 @@ $sortState = static fn (string $key): string => $dropped['sort'] === $key
                 <a class="card-link" href="<?= e($app->url('member')) ?>?from=dropped&amp;id=<?= e((string) $row['id']) ?>"><?= e((string) $row['name']) ?></a>
                 <span class="sub">
                     <?= e((string) $row['member_number']) ?>
-                    <?php if ($row['title'] !== '') { ?>
-                        &middot; <?= e((string) $row['title']) ?>
+                    <?php if ($row['title'] !== '' || $row['is_rookie']) { ?>
+                        &middot; <?= View::memberTitle((string) $row['title'], (bool) $row['is_rookie']) ?>
                     <?php } ?>
                 </span>
             </td>

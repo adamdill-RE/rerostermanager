@@ -931,6 +931,8 @@ function dashboard_return_query(array $input): string
         'team'     => ['ints' => 0, 'token' => Rerm\Roster\TeamFilter::ALL],
         'contact'  => ['never'],
         'assigned' => ['none'],
+        // Rookies only (Phase 15.1): the Committee Dashboard's Rookies figure.
+        'rookie'   => ['yes'],
         // The search term (Phase 10.2), bounded like Designate Users' own.
         'q'        => ['text' => 120],
         // The requirement filter (Phase 15): a scored metric, or a group.

@@ -227,7 +227,7 @@ $plural = static fn (int $n, string $one, string $many): string => $number($n) .
                 <?php } ?>
             </div></td>
             <td data-label="Name"><a href="<?= e($card) ?>"><?= e((string) $row['name']) ?></a></td>
-            <td data-label="Title"><?= (string) $row['title'] === '' ? $chip('muted', 'blank') : e((string) $row['title']) ?></td>
+            <td data-label="Title"><?= (string) $row['title'] === '' && !$row['is_rookie'] ? $chip('muted', 'blank') : View::memberTitle((string) $row['title'], (bool) $row['is_rookie']) ?></td>
             <td data-label="Team"><?= (string) $row['team_name'] === '' ? $chip('muted', 'none') : e((string) $row['team_name']) ?></td>
             <td data-label="Division"><?= e((string) $row['division_name']) ?></td>
             <td data-label="Roster"><div class="in">

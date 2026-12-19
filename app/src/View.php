@@ -12,6 +12,7 @@ use Rerm\Auth\User;
 use Rerm\Roster\ContactOutcome;
 use Rerm\Roster\LogContact;
 use Rerm\Roster\Metric;
+use Rerm\Roster\Headcount;
 use Rerm\Roster\MetricGroup;
 use Rerm\Roster\MetricStatus;
 use Rerm\Roster\Scoring;
@@ -404,6 +405,50 @@ final class View
      * chip — this markup repeats up to 500 times a page against a 100KB
      * budget. Returns escaped HTML, safe to echo.
      */
+    /**
+     * A member's title as every list prints it (Phase 15.1, spec-v2 §26.1):
+     * Rodeo Houston's word, and ", Rookie" after it when the export's Rookie
+     * column says so — "Committee Member, Rookie". The word is the fact;
+     * the row's highlight (`tbody.member.rookie`) only draws the eye to it,
+     * because nothing here is ever told by colour alone. A member with no
+     * title and the flag reads "Rookie" on its own. Returns ESCAPED HTML.
+     */
+    public static function memberTitle(string $title, bool $rookie): string
+    {
+        $title = trim($title);
+        if (!$rookie) {
+            return e($title);
+        }
+
+        return ($title === '' ? '' : e($title) . ', ') . '<span class="rk">Rookie</span>';
+    }
+
+    /**
+     * The headcount tile (Phase 15.1, spec-v2 §26.3): four figures over
+     * the people the screen shows — members, officers, rookies, lifetime —
+     * each number over its word, in a row. $links maps a figure's key to an
+     * href that lists exactly the people it counted, where the screen has
+     * such a filter; a figure with no link is a plain number.
+     *
+     * @param array{members: int, officers: int, rookies: int, lifetime: int} $counts
+     * @param array<string, string>                                           $links
+     */
+    public static function headcount(array $counts, array $links = []): string
+    {
+        $html = '<div class="headcount" role="group" aria-label="Who is in this view">';
+        foreach (Headcount::labels() as $key => [$word, $meaning]) {
+            $n    = number_format((int) ($counts[$key] ?? 0));
+            $href = $links[$key] ?? null;
+            $html .= '<div class="hc" title="' . e($meaning) . '">'
+                . ($href !== null && (int) ($counts[$key] ?? 0) > 0
+                    ? '<a href="' . e($href) . '"><b>' . e($n) . '</b> <span>' . e($word) . '</span></a>'
+                    : '<b>' . e($n) . '</b> <span>' . e($word) . '</span>')
+                . '</div>';
+        }
+
+        return $html . '</div>';
+    }
+
     public static function chip(MetricStatus $status): string
     {
         $class = $status->chipClass();
