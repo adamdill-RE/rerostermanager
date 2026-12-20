@@ -244,6 +244,7 @@ $flat = $committee['level'] === 'teams';
         <tr class="groups">
             <th scope="col" rowspan="2"<?= $sortState('name') ?>><?= $sortHeader('name', 'Group') ?></th>
             <th scope="col" rowspan="2" class="num"<?= $sortState('members') ?>><?= $sortHeader('members', 'Members') ?></th>
+            <th scope="col" rowspan="2" class="num"<?= $sortState('rookies') ?>><?= $sortHeader('rookies', 'Rookies') ?></th>
             <?php foreach (MetricGroup::cases() as $group) {
                 $span = count($scoring->inGroup($group));
                 if ($span === 0) {
@@ -322,6 +323,15 @@ foreach ($committee['rows'] as $row) {
             : e($number($members)),
         '</td>';
 
+    // Rookies (Phase 15.1): a headcount within Members, drilling to exactly
+    // them through My Roster Status's rookie=yes filter.
+    $rookies = (int) $row['rookies'];
+    echo '<td class="num" data-label="Rookies">',
+        $rookies > 0 && $row['drillable']
+            ? '<a href="' . e($drill($row, ['show' => 'all', 'rookie' => 'yes'])) . '">' . e($number($rookies)) . '</a>'
+            : e($number($rookies)),
+        '</td>';
+
     foreach ($scoring->metrics() as $metric) {
         $card = $row['metrics'][$metric->value];
         // The share first and the count under it (Phase 15): seven columns
@@ -394,6 +404,12 @@ foreach ($committee['rows'] as $row) {
             <?= e($app->toDisplay((string) $committee['since']['applied_at'])->format('j M Y')) ?><?php } ?>.
             A count of requirements, so one member paying both dues counts twice.
             It is the one number here that says whether the chasing is working.
+        </dd>
+        <dt>Rookies</dt>
+        <dd>
+            Members the last import marked Rookie, counted within Members
+            &mdash; so a team of 40 with 6 rookies reads 40 and 6, not 34 and 6.
+            Opens the list of exactly those members.
         </dd>
         <dt>Unassigned</dt>
         <dd>Members with no current officer &mdash; the Assign Officers screen's first bucket.</dd>

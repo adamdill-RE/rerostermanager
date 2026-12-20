@@ -60,7 +60,7 @@ final class MemberPage
         $dropped = false;
         foreach ([ScopedQuery::forUser($user), ScopedQuery::droppedForUser($user)] as $i => $scoped) {
             $read = $this->pdo->prepare(
-                'SELECT m.id, m.member_number, m.first_name, m.last_name, m.preferred_name, m.title,'
+                'SELECT m.id, m.member_number, m.first_name, m.last_name, m.preferred_name, m.title, m.is_rookie,'
                 . ' m.phone, m.phone_e164, m.phone_type, m.email, m.division_id, m.team_id,'
                 . ' m.dropped_since_import_id, t.name AS team_name, d.name AS division_name'
                 . ' FROM member m'
@@ -110,6 +110,7 @@ final class MemberPage
                 (string) $member['member_number']
             ),
             'title'         => (string) $member['title'],
+            'is_rookie'     => (int) ($member['is_rookie'] ?? 0) === 1,
             'team_name'     => (string) ($member['team_name'] ?? ''),
             'division_name' => (string) $member['division_name'],
             'phone'         => (string) $member['phone'],

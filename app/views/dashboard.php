@@ -168,6 +168,9 @@ $href = static function (array $overrides = []) use ($app, $statusPage, $default
     if ($filters['assigned'] !== null) {
         $params['assigned'] = $filters['assigned'];
     }
+    if ($filters['rookie'] !== null) {
+        $params['rookie'] = $filters['rookie'];
+    }
     // The requirement filter (Phase 15), like every other narrowing: a page
     // turn or a flipped toggle with it dropped would hand back the whole
     // working set where the officer had asked for the twelve open on dues.
@@ -219,6 +222,9 @@ if ($filters['contact'] === 'never') {
 if ($filters['assigned'] === 'none') {
     $filterWords[] = 'no officer assigned';
 }
+if ($filters['rookie'] === 'yes') {
+    $filterWords[] = 'rookies only';
+}
 
 $dash  = $statusPage['dashboard'];
 $total = (int) $dash['total'];
@@ -254,7 +260,7 @@ $fully = (int) $dash['fully_complete'];
             : implode(' · ', $filterWords)) ?></span>
         <p class="hint">
             <a href="<?= e($href([
-                'division' => null, 'team' => TeamFilter::ALL, 'contact' => null, 'assigned' => null,
+                'division' => null, 'team' => TeamFilter::ALL, 'contact' => null, 'assigned' => null, 'rookie' => null,
             ])) ?>">Show my whole roster</a>
             &middot;
             <a href="<?= e($app->url('committee')) ?>">Back to the Committee Dashboard</a>
@@ -342,6 +348,9 @@ $findOpen = $statusPage['search'] !== ''
     }
     if ($filters['assigned'] !== null) {
         $carry['assigned'] = (string) $filters['assigned'];
+    }
+    if ($filters['rookie'] !== null) {
+        $carry['rookie'] = (string) $filters['rookie'];
     }
     if ($statusPage['search'] !== '') {
         $carry['q'] = (string) $statusPage['search'];
@@ -447,6 +456,9 @@ if ($filters['contact'] !== null) {
 if ($filters['assigned'] !== null) {
     $findCarry['assigned'] = (string) $filters['assigned'];
 }
+if ($filters['rookie'] !== null) {
+    $findCarry['rookie'] = (string) $filters['rookie'];
+}
 if ($statusPage['open'] !== null) {
     $findCarry['open'] = (string) $statusPage['open'];
 }
@@ -522,7 +534,7 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
                 this link named. The figure that sent you here may have been
                 worked since &mdash;
                 <a href="<?= e($href([
-                    'division' => null, 'team' => TeamFilter::ALL, 'contact' => null, 'assigned' => null,
+                    'division' => null, 'team' => TeamFilter::ALL, 'contact' => null, 'assigned' => null, 'rookie' => null,
                 ])) ?>">show my whole roster</a>.
             </p>
         <?php } elseif (!$teams['all']) { ?>
@@ -560,6 +572,13 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
     $since     = $dash['since'];
     $sinceWord = $since === null ? '' : 'since the import of ' . $app->toDisplay((string) $since['applied_at'])->format('j M');
     ?>
+    <?php /* Who is in the view (Phase 15.1, spec-v2 §26.3): members,
+             officers, rookies, lifetime, over the same people as the cards.
+             The Rookies figure lists exactly them. */ ?>
+    <?= View::headcount($dash['headcount'], [
+        'rookies' => $href(['rookie' => 'yes', 'show' => 'all', 'page' => 1]),
+    ]) ?>
+
     <div class="overall">
         <h2><button type="button" class="deflink" popovertarget="d-fully">Fully Complete</button></h2>
         <p class="headline"><strong><?= e($number($fully)) ?></strong>
@@ -782,6 +801,7 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
             : null,
         'contact'  => $filters['contact'],
         'assigned' => $filters['assigned'],
+        'rookie'   => $filters['rookie'],
         // The search term as typed (Phase 10.2), so the officer comes back
         // to the one member they found rather than to the whole list.
         'q'        => $statusPage['search'] !== '' ? $statusPage['search'] : null,
@@ -805,7 +825,8 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
     $cardUrl = $app->url('member') . '?from=dashboard&back=' . rawurlencode($returnState) . '&id=';
 
     foreach ($statusPage['rows'] as $row) {
-        echo '<tbody class="member" id="m', e((string) $row['id']), '"><tr class="entry">';
+        // A rookie's row is marked as well as worded (Phase 15.1).
+        echo '<tbody class="member', $row['is_rookie'] ? ' rookie' : '', '" id="m', e((string) $row['id']), '"><tr class="entry">';
         // Number, then the TITLE the last import gave them, then the team.
         // The title is Rodeo Houston's word — Captain, Committee Member — and
         // not the level this application derived from it: an officer working
@@ -814,7 +835,7 @@ $findTeam = $teams['may_choose'] || $filters['teams'] !== [] ? TeamFilter::param
         echo '<td class="who"><a class="card-link" href="', e($cardUrl), e((string) $row['id']), '">',
             e($row['display_name']), '</a>',
             ' <span class="sub">', e($row['member_number']),
-            $row['title'] !== '' ? ' &middot; ' . e($row['title']) : '',
+            $row['title'] !== '' || $row['is_rookie'] ? ' &middot; ' . View::memberTitle($row['title'], $row['is_rookie']) : '',
             $row['team_name'] !== '' ? ' &middot; ' . e($row['team_name']) : '',
             '</span></td>';
 

@@ -338,7 +338,7 @@ final class AssignPage
         // string-bound LIMIT fails on the native protocol.
         $read = $this->pdo->prepare(
             'SELECT m.id, m.member_number, m.first_name, m.last_name, m.preferred_name,'
-            . ' m.title, m.division_id, m.team_id, lc.last_contact_at'
+            . ' m.title, m.is_rookie, m.division_id, m.team_id, lc.last_contact_at'
             . ' FROM member m'
             . ' LEFT JOIN (SELECT member_id, MAX(occurred_at) AS last_contact_at'
             . '   FROM contact_log WHERE show_year_id = :row_contact_year GROUP BY member_id) lc'
@@ -385,6 +385,7 @@ final class AssignPage
                 // What the export calls them. Shown as its own column and
                 // sorted on, so a team reads as its own hierarchy.
                 'title'        => (string) $member['title'],
+                'is_rookie'    => (int) ($member['is_rookie'] ?? 0) === 1,
                 'statuses'     => $statuses,
                 // What "Select all outstanding" means, decided here rather
                 // than in the view: outstanding on at least one requirement

@@ -208,7 +208,7 @@ final class LookupPage
     /** The columns every member read here needs, with the two placements named. */
     private function memberSelect(): string
     {
-        return 'SELECT m.id, m.member_number, m.first_name, m.last_name, m.preferred_name, m.title,'
+        return 'SELECT m.id, m.member_number, m.first_name, m.last_name, m.preferred_name, m.title, m.is_rookie,'
             . ' m.first_imported_at, m.purged_at, m.dropped_since_import_id,'
             . ' t.name AS team_name, d.name AS division_name, d.is_placeholder,'
             . ' db.applied_at AS dropped_at, db.filename AS dropped_filename'
@@ -237,6 +237,7 @@ final class LookupPage
                 $number
             ),
             'title'         => (string) $row['title'],
+            'is_rookie'     => (int) ($row['is_rookie'] ?? 0) === 1,
             'team_name'     => (string) ($row['team_name'] ?? ''),
             'division_name' => (string) $row['division_name'],
             'placeholder'   => (int) $row['is_placeholder'] === 1,

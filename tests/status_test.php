@@ -308,6 +308,14 @@ function st_fixture(): array
         }
     }
 
+    // Two rookies and one Lifetime title (Phase 15.1): the word on the row,
+    // the mark, the rookie filter and the headcount tile all read these.
+    // 'opena' keeps its blank title, so the word stands alone on that row.
+    $pdo->prepare('UPDATE member SET is_rookie = 1 WHERE id IN (:a, :b)')
+        ->execute([':a' => $members['opena']['id'], ':b' => $members['norow']['id']]);
+    $pdo->prepare("UPDATE member SET title = 'Lifetime Director', title_level = 'member' WHERE id = :id")
+        ->execute([':id' => $members['contact20']['id']]);
+
     // Contacts, by officer one, at the specified ages.
     $insertContact = $pdo->prepare(
         'INSERT INTO contact_log (member_id, show_year_id, contacted_by, contact_type, occurred_at, notes)'
@@ -773,6 +781,91 @@ test('the filter rides on every link of the screen, the button in force is marke
     assertSame(1, preg_match('/name="return" value="[^"]*open=indemnity/', $html),
         'the log sheet brings the officer back to the filtered list');
     assertTrue(str_contains($html, '<input type="hidden" name="open" value="indemnity">'), 'the search form keeps it too');
+});
+
+test('the headcount tile counts the view: members, officers, rookies and lifetime, over the same people as the cards', function (): void {
+    // Phase 15.1 (spec-v2 §26.3). Team 1 is ten fixture members and the
+    // Captain who works it; two are rookies, one holds a Lifetime title.
+    $fixture = st_fixture();
+    $officer = st_officer1();
+
+    $team = st_page($officer, ['mode' => 'team'])['dashboard']['headcount'];
+    assertSame(['members' => 11, 'officers' => 1, 'rookies' => 2, 'lifetime' => 1], $team);
+    assertSame(11, st_page($officer, ['mode' => 'team', 'show' => 'all'])['total'], 'members is the whole view');
+
+    // The tile narrows with the view, exactly as the cards do: My members
+    // is the one assigned member, a search is the people it finds.
+    assertSame(['members' => 1, 'officers' => 0, 'rookies' => 0, 'lifetime' => 0],
+        st_page($officer, ['mode' => 'mine'])['dashboard']['headcount']);
+    assertSame(['members' => 1, 'officers' => 0, 'rookies' => 1, 'lifetime' => 0],
+        st_page($officer, ['mode' => 'team', 'q' => $fixture['members']['opena']['number']])['dashboard']['headcount']);
+
+    // And the figures are headcounts of people that may overlap: the
+    // Captain is a member and an officer, never a member OR an officer.
+    assertTrue($team['members'] >= $team['officers'] + $team['lifetime']);
+});
+
+test('rookie=yes lists exactly the rookies, is a drill-down, and rides on every link', function (): void {
+    // Phase 15.1 (spec-v2 §26.2): the Committee Dashboard's Rookies figure
+    // and the tile's own link both land here.
+    $fixture = st_fixture();
+    $officer = st_officer1();
+
+    $result  = st_page($officer, ['mode' => 'team', 'show' => 'all', 'rookie' => 'yes']);
+    $numbers = array_map(static fn (array $r): string => (string) $r['member_number'], $result['rows']);
+    sort($numbers);
+    $expected = [$fixture['members']['opena']['number'], $fixture['members']['norow']['number']];
+    sort($expected);
+    assertSame($expected, $numbers, 'the two rookies and nobody else');
+    assertSame('yes', $result['filters']['rookie']);
+    assertTrue($result['filters']['drilled'], 'a figure somebody linked to, so the team picker stands aside');
+    assertSame(2, $result['dashboard']['total'], 'the cards describe the two as well');
+    assertSame(['members' => 2, 'officers' => 0, 'rookies' => 2, 'lifetime' => 0], $result['dashboard']['headcount']);
+
+    // Anything but "yes" is no filter at all.
+    assertSame(null, st_page($officer, ['mode' => 'team', 'rookie' => 'no'])['filters']['rookie']);
+    assertSame(11, st_page($officer, ['mode' => 'team', 'show' => 'all', 'rookie' => '1'])['total']);
+
+    // Every row says whether it is a rookie, and the word is on the row.
+    foreach (st_all_rows($officer, ['mode' => 'team', 'show' => 'all']) as $row) {
+        assertTrue(array_key_exists('is_rookie', $row));
+        assertSame(in_array($row['member_number'], $expected, true), $row['is_rookie'], $row['member_number']);
+    }
+
+    $html = st_render(['mode' => 'team', 'show' => 'all', 'rookie' => 'yes', 'log' => (string) $fixture['members']['opena']['id']]);
+    assertTrue(str_contains($html, 'rookies only'), 'the banner names the filter');
+    assertSame(2, substr_count($html, '<tbody class="member rookie"'), 'both rows are marked');
+    assertSame(1, preg_match('/' . preg_quote($fixture['members']['opena']['number'], '/') . ' &middot; <span class="rk">Rookie<\/span>/', $html),
+        'a rookie with no title reads Rookie on its own');
+    assertSame(1, preg_match('/name="return" value="[^"]*rookie=yes/', $html), 'the sheet returns to the rookies');
+    foreach (['mode' => 'mine', 'show' => 'outstanding', 'page' => 2] as $k => $v) {
+        // Links around the screen keep the filter; the one way out drops it.
+    }
+    $kept = 0;
+    foreach (preg_match_all('/href="([^"]*dashboard\?[^"]*)"/', $html, $m) ? $m[1] : [] as $href) {
+        $href = html_entity_decode($href, ENT_QUOTES);
+        if (str_contains($href, 'rookie=yes')) {
+            $kept++;
+        }
+    }
+    assertTrue($kept >= 3, 'the toggle, the pager and the buttons keep rookie=yes: ' . $kept);
+});
+
+test('the rows and the tile wear the rookie and the Lifetime title, and the tile links to the rookies', function (): void {
+    $fixture = st_fixture();
+    $html    = st_render(['mode' => 'team', 'show' => 'all']);
+
+    assertTrue(str_contains($html, '<div class="headcount" role="group" aria-label="Who is in this view">'));
+    assertSame(1, preg_match('/<b>11<\/b> <span>Members<\/span>/', $html), 'members');
+    assertSame(1, preg_match('/<b>1<\/b> <span>Officers<\/span>/', $html), 'officers');
+    assertSame(1, preg_match('/<a href="[^"]*rookie=yes[^"]*"><b>2<\/b> <span>Rookies<\/span><\/a>/', $html), 'rookies link to the rookies');
+    assertSame(1, preg_match('/<b>1<\/b> <span>Lifetime<\/span>/', $html), 'lifetime');
+    assertTrue(!preg_match('/<a[^>]*><b>1<\/b> <span>Lifetime/', $html), 'lifetime has no filter, so no link');
+
+    assertSame(2, substr_count($html, '<tbody class="member rookie"'), 'the two rookies are marked, nobody else');
+    assertTrue(str_contains($html, 'Lifetime Director'), 'the Lifetime title is the title');
+    assertTrue(str_contains($html, 'STOFF01</span>') || str_contains($html, 'STOFF01 &middot; Captain'), 'the Captain still reads Captain');
+    assertTrue(!str_contains($html, 'Captain, <span class="rk">Rookie'), 'and is not a rookie');
 });
 
 test('the top of the list is the next call to make: never contacted first, then oldest first', function (): void {
@@ -1672,6 +1765,18 @@ test('the member card is one row of the roster: the same statuses, the same Resu
     assertTrue(str_contains($html, '&larr; My Roster Status'), 'and the way back');
     assertTrue(str_contains($html, 'href="/rerm/dashboard?mode=team"'), 'which keeps the list\'s state');
     assertTrue(strlen($html) < 12 * 1024, 'a page a tenth the size of the list: ' . strlen($html));
+
+    // A rookie's card says so in the lede (Phase 15.1), and the fact is on
+    // the page array for the view to read rather than re-derive.
+    $rookie = Rerm\Roster\MemberPage::fromApp($app)->page(st_officer1(), (int) $fixture['year'], (int) $fixture['members']['opena']['id']);
+    assertSame(true, $rookie['is_rookie']);
+    assertSame(false, $page['is_rookie']);
+    $member = $rookie;
+    ob_start();
+    require $app->path('app/views/member.php');
+    $html = (string) ob_get_clean();
+    assertSame(1, preg_match('/<p class="lede">\s*' . preg_quote($fixture['members']['opena']['number'], '/') . ' &middot; <span class="rk">Rookie<\/span>/', $html),
+        'the lede carries the word');
 });
 
 test('status fixtures are cleaned up', function (): void {

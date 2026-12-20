@@ -462,6 +462,30 @@ are the open ones. The member card is the one screen that lists all seven.
 Conduct, Handbook) is for buttons and table headers; `label()` for
 everything else.
 
+**A rookie reads "Committee Member, Rookie", and the row is marked**
+(Phase 15.1, spec-v2 §26). `View::memberTitle()` is the one place a list
+prints a member's title: the export's word, and `, Rookie` after it when
+`member.is_rookie` is set — HLSR's column, overwritten by every import,
+read by nothing else before this. Six views call it and a test reads them
+for the call; View My Roster shows the title under the name for the first
+time because the sentence needs its first half. On the two rosters the
+rookie's `tbody.member` carries `rookie`: a four-pixel inset rule of Rodeo
+Orange and a seven per cent wash — accent, never text — with the bold word
+always beside it, because a colour is never the message on its own. The
+Committee Dashboard has a **Rookies** column beside Members (within it,
+never beside it: four members and two rookies read 4 and 2), summed up the
+tree, sortable, drilling to `rookie=yes` on My Roster Status, which is a
+drill-down filter like `contact=never`: applied after scope, mode and team,
+*rookies only* in the banner, the picker stood aside. And both rosters
+carry **the headcount tile** — `Rerm\Roster\Headcount::count()`, one query
+over the page's own WHERE: Members (everyone in the view), Officers
+(`title_level` Officer and above — *Assistant Captain and above*), Rookies,
+and Lifetime (`TitleMap::LIFETIME`, the export's three Lifetime titles).
+They are headcounts that may overlap, never complements; Members equals the
+list's total; a figure links only where a filter lands on exactly those
+people, so Rookies links on My Roster Status and nothing links on View My
+Roster. None of it scores, counts toward a card, or writes.
+
 **Under the cards, one button per requirement in effect** (spec-v2 §25.5):
 `open=<metric>` or `open=<group>` on My Roster Status narrows the list to
 the members open on it, forces the working set, and leaves the cards alone;
@@ -950,6 +974,7 @@ Each phase ends shippable. `docs/spec-v1.md` carries the detail through 8.7,
 | **14.9 · Routed by an Admin** | `route_rcf_entries` (Admin / Everywhere, its own row) and **Route to** on Create RCF Requests: an Admin's grid written pending with a chosen account in the approval flow — grouped as the Admin themselves where drawn, the chain for the loaded sub-committee, and the rest of the flow — and carried up that account's chain by the same approve; its own audit verb, its own notice wording, the Admin still the requester | An Admin files a Captain's emailed resignation under their own name and the team's Vice Chairman, Division Vice Chairman and Division Chairman still sign it off in turn, without anybody being signed in as |
 | **14.10 · The member cells, and the reason that never arrived** | Three refusals on both grid screens, by row and in words: a filled row about nobody, a name standing in `HLS&R no.` beside a name in `Member name`, and a number the visible roster does not answer with no name typed; and the **remove reason** kept — it had been blanked on every removal since Phase 9 by a string-against-int comparison — on the form, on the request and on every list | A Division Chairman never again receives a form with two names and no number, a number and no name, or a resignation with no reason, and the officer learns which row and why before it goes anywhere |
 | **15 · Seven requirements in two groups** | `Legal Name Verified`, `Code of Conduct` and `Handbook Acknowledged` scored beside the four as the **Other Compliance Items** (`016_compliance_groups.sql`); a requirement counts once Rodeo Houston reports it for anyone (`Rerm\Roster\Scoring`); My Roster Status gains a band per group with its own figure and a row of filter buttons under the cards, one per requirement in effect; every list shows two cells of open items as chips that name their requirement; the Committee Dashboard gains three columns under a two-row header; the member card lists all seven | A Captain sets a team, taps *Conduct 4*, and is looking at exactly the four people who have not acknowledged it — and nobody is held back by a column Rodeo Houston has not sent yet |
+| **15.1 · The rookie on every list, and who is in this view** | `Committee Member, Rookie` on every list through one `View::memberTitle()`, the row marked with an orange rule and wash beside the word; a **Rookies** column beside Members on the Committee Dashboard, within it and drilling to `rookie=yes`; a four-figure headcount tile — Members, Officers (Assistant Captain and above), Rookies, Lifetime — on My Roster Status and View My Roster over the same people as the list | A Captain scrolling their team sees the three people who have never done any of this before, and a Division Chairman reads how many rookies each team took on without opening one |
 | **10.x · v2** | Recruiting and retention automation; multi-year contact history (OI-12) | see `docs/spec-v2.md` |
 
 Phases 4 and 5 are the product. Everything before them is plumbing and

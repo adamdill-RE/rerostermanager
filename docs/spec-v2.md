@@ -3427,3 +3427,136 @@ the file's own column order — 33 columns out, as 33 come in.
 | V2-53 | Should `member.legal_name_verified` be **dropped** now that the value lives in `member_metric`? | Not by migration: columns are never dropped. It is simply no longer written, and nothing reads it. |
 | V2-54 | The badge columns (`Badge Released`, `Badge Released Date`, `Badge Issue Date`) are **populated** in the 2026-27 export for the first time (§25.1). Surface them? | Not in this phase. They are imported as they always were; a badge screen is a separate request. |
 | V2-55 | Should **Any requirement** be the default button, or should the list open on the Primary group? | Any requirement: the working set has always been "outstanding on anything", and a Captain's first call is the person with the most open, whichever group it is in. |
+
+## 26. The rookie on every list, and who is in this view
+
+Phase 15.1. One more request from the owner, the same week: *"You will
+notice there is a Rookie Y/N field. Whenever we display team/division/etc
+lists we need to show those with Rookie=Y as 'Committee Member, Rookie'
+instead of just 'Committee Member'. Also, if you can come up with a clean
+way to do it it would be nice to highlight those rows — maybe a different
+color? While we are at it, modify the Committee Dashboard to add a column
+for Rookies next to Members, so Members is inclusive of everyone and
+Rookies is the number of just rookies. On the Roster and Status view add a
+tile that shows Total Members, Total Officers (Assistant Captain and
+above), Total Rookies and Total Lifetime."*
+
+The data was always there. `Rookie` is column 24 of the export
+(`docs/data-findings.md` §3), imported to `member.is_rookie` since Phase 2
+and owned by HLSR — every import overwrites it (§6.6 of spec-v1) — and
+until now read by nothing but the RCF grid's tick box. Thirteen of the
+1,954 in the measured export; a rookie is the person a Captain most needs
+to notice, because they have not done any of this before and nobody has
+chased them for it before.
+
+### 26.1 The word, and the mark
+
+**The title is a sentence, and Rookie is its second half.**
+`View::memberTitle(string $title, bool $rookie)` is the one place the
+title of a member is printed on a list: the title as the export spells
+it, escaped, and when `is_rookie` is set, `, ` and the word **Rookie** in
+a `<span class="rk">`. A rookie with a blank title reads *Rookie* alone
+rather than *, Rookie*. Six views print it — My Roster Status, View My
+Roster, Assign Officers, the member card's lede, Dropped Members and Look
+Up Members — and a test reads them all for the call. View My Roster had
+never shown the title under the name; it does now, because *Committee
+Member, Rookie* needs its first half, and a roster that read *Rookie*
+under one name and nothing under the others would have been a second
+vocabulary.
+
+**The mark is a rule and a wash, and the word is always beside it.** On the
+two rosters — the screens with a `tbody.member` per person — a rookie's
+`tbody` carries the class `rookie`: an inset rule of Rodeo Orange, four
+pixels wide, down the left of the row's first cell, and a seven per cent
+orange wash over the row's cells. The card below 720px and the table above
+it draw the same two rules, because they are the same markup. Rodeo Orange
+is the accent colour, 2.9:1 on white and never text, which is exactly what
+a rule and a wash are allowed to be; the word in the row is Action Orange,
+which text may wear, and bold. The mark alone is never the message —
+status colours always pair with a word (§2 of spec-v1), and this one
+does too: a colour-blind Captain reads *Rookie* in the row, and a sighted
+one reads it twice. `:target` on a rookie row keeps its wash under the
+anchored highlight, so the row an officer just logged a contact against
+does not lose its mark for being landed on.
+
+### 26.2 Rookies on the Committee Dashboard, and `rookie=yes`
+
+**Members is everyone; Rookies is the rookies within them.** The
+Committee Dashboard gains a **Rookies** column beside Members at every
+level of the tree — division, area, team — tallied by
+`CommitteePage::apply()` from `m.is_rookie` on the one member read, summed
+up the tree like every count, sortable (`rookies`, descending first, on
+`SORTS` like the others) and drawn as a link when it is more than nought.
+A team of four with two rookies reads *4* and *2*, never *2* and *2*.
+
+**The figure lands on exactly the people it counted**, like every number
+on that screen since Phase 7: the link is the row's drill-down with
+`show=all&rookie=yes`, and My Roster Status reads `rookie=yes` as a filter
+under scope, mode and team — `AND m.is_rookie = 1`, after everything else,
+so it can only ever narrow. It is a **drill-down** in the sense §4 gave
+`contact=never` and `assigned=none`: the banner reads *Filtered*, the
+team picker stands aside, *rookies only* is one of the words in the
+banner, *Show my whole roster* drops it, and it rides on every link and
+through the log sheet's return (`dashboard_return_query` whitelists
+`rookie=yes` and nothing else for the key). Any value but `yes` is no
+filter at all. The cards describe the filtered people, so the headline on
+a rookies view is *of 2 members* — which is what a Division Vice Chairman
+asking "how are the rookies doing" wants to read.
+
+### 26.3 The headcount tile
+
+**Four figures, one query, the same predicate as the list.**
+`Rerm\Roster\Headcount::count()` takes the WHERE and bindings the page has
+already built and returns `members`, `officers`, `rookies` and `lifetime`
+in one `SELECT` over `member m`: everyone the predicate matches, those
+whose `title_level` is Officer or above (`Headcount::OFFICER_LEVELS` —
+Assistant Captain is the lowest Officer title in `TitleMap`, so *Assistant
+Captain and above* is the level, not a list of titles), those with
+`is_rookie = 1`, and those whose title is one of `TitleMap::LIFETIME` —
+`Lifetime Committeemen`, `Lifetime Vice Presidents`, `Lifetime Director`,
+the three Lifetime titles the export spells, all Member level with no
+login. The figures are headcounts of people who may overlap: the Captain
+is a member and an officer; a Lifetime Director who is also a rookie would
+be both, and no figure is anyone's complement.
+
+`View::headcount()` draws it: a `role="group"` labelled *Who is in this
+view*, four cells across at every width — a 360px phone fits four
+two-digit figures over four short uppercase words, which is why the words
+are Members, Officers, Rookies, Lifetime and not *Total Members* — each
+cell carrying its definition in a `title`, and a figure drawn as a link
+only when the screen has a filter that lands on exactly those people and
+the figure is more than nought. On **My Roster Status** the tile sits
+between the find box and the Fully Complete card, over the same WHERE as
+the cards (scope, mode, team, search and the drill-downs), and *Rookies*
+links to `rookie=yes` on the current view. On **View My Roster** it sits
+between the filter panel and the *Showing* line, over the same WHERE as
+the list, so a search for one name is a tile reading *1*, and nothing on
+it links — the roster has no rookie filter, and a figure that linked to
+the page it is on would be a lie. Members always equals the list's total;
+a test holds it.
+
+### 26.4 What it never does
+
+- Write anything. `is_rookie` is HLSR's; the next import says who is a
+  rookie, and nothing here can.
+- Score. A rookie is not a requirement, is not outstanding, and enters no
+  percentage. The tile is a headcount beside the cards, not a card.
+- Count a rookie somewhere Members does not. Rookies is within Members on
+  the dashboard and on the tile; the two never add.
+- Change a chip, a status word or the legend. The word is on the title,
+  not on a status.
+- Widen a list. `rookie=yes` is a predicate added after scope, mode and
+  team, and a Senior Officer's rookies are the rookies they could already
+  see.
+- Treat a Lifetime title as a login or a level. `TitleMap::LIFETIME` is
+  three titles counted on a tile; `TitleMap::MAP` still files them as
+  Member with no login, and `Access` does not know the constant exists.
+
+### 26.5 Open items raised
+
+| # | Question | Assumption today |
+| --- | --- | --- |
+| V2-56 | Should **Officers** on the tile count by title (Assistant Captain and above) or by effective level (an Allowed User granted Officer)? | By title level: the owner's words were "Assistant Captain and above", which is a statement about titles, and `member.title_level` is the title's level before any grant. A granted Committee Member runs a roster and is not counted as an officer of the team; if that reads wrong on a real team, `Headcount::count()` is one query to change. |
+| V2-57 | Should the **Committee Dashboard** also carry Officers and Lifetime columns? | Not asked for. Members and Rookies were; a dashboard already eighteen columns wide gets a column when somebody needs the figure, and the tile answers it per team one tap away. |
+| V2-58 | Should a rookie **sort first** on My Roster Status? | No. The order is still the next call to make (§7.1 of spec-v1); the mark makes the rookies visible in that order, which is the order the calls are made in. The `rookie=yes` filter is the list of only them. |
+| V2-59 | Should the tile appear on the **Committee Dashboard** drill-down target, under a division or the whole committee? | It does, because it is My Roster Status's tile and that is where a drill-down lands, over the drill-down's predicate — the division's four figures over the division's people. The dashboard itself has the figures as columns. |
